@@ -14,17 +14,29 @@
 #
 #   docker run --rm -v plastron-work:/work:ro -v "$PWD/plastron:/src:ro" \
 #     -v BASE_DIR:/in:ro -v OUT_DIR:/out plastron-builder \
-#     sh /src/scripts/build-smartpro-stages.sh BASE.img NAME
+#     sh /src/scripts/build-smartpro-stages.sh BASE.img NAME [--ramlog]
 #
 # BASE.img, in BASE_DIR, uncompressed: the Smart Pro card to mark, with the
 # boot loader to test at 128 KiB. Out: NAME.img.xz and NAME.img.xz.sha256 in
 # OUT_DIR. What each mark means: boot-marks.py and stagemarks.c.
+#
+# --ramlog: the RAM-log card, for a kernel that stops before rdinit. Its
+# boot.scr also counts the starts, tests the watchdog's reset, arms it before
+# booti and writes the last start's kernel log from RAM back to the card
+# (boot-marks.py). The log's place comes from the System.map of make
+# smartpro-kernel's build, which has to be the card's kernel: its Image is
+# checked against the card's a/Image byte for byte. zy-ramlog-map.txt on the
+# card says where in each zy-ram-N.bin the log is: ramlog.py read decodes it.
 set -eu
 STAGES=/src/buildroot/board/smartpro/stages
 HOST=/work/output-brick/host
 [ -x "$HOST/bin/aarch64-linux-gcc" ] || HOST=/work/release-output-smartpro/host
 IN=/in/$1
 NAME=$2
+RAMLOG=${3:-}
+KERNEL=/work/smartpro-kernel
+# The kernel's place, U-Boot's kernel_addr_r, where booti leaves it
+KERNEL_ADDR=0x40080000
 export SOURCE_DATE_EPOCH=1791936000
 export MTOOLS_SKIP_CHECK=1
 for f in "$HOST/bin/aarch64-linux-gcc" "$HOST/bin/mkimage" "$HOST/bin/mcopy" "$IN"; do
@@ -56,7 +68,22 @@ M="$HOST/bin/mcopy -i $T/boot.vfat"
 # boot.scr: the card's own script with the marks
 $M ::boot.scr "$T/boot.scr.card"
 dd if="$T/boot.scr.card" of="$T/boot.cmd.card" bs=72 skip=1 status=none
-python3 -I "$STAGES/boot-marks.py" "$T/boot.cmd.card" "$T/boot.cmd"
+if [ "$RAMLOG" = --ramlog ]; then
+	. /src/scripts/lock.sh
+	plastron_lock "$KERNEL" -s
+	$M ::a/Image "$T/Image.card"
+	cmp "$T/Image.card" "$KERNEL/images/Image" ||
+		{ echo "the card's kernel is not $KERNEL's: its System.map would lie" >&2; exit 1; }
+	python3 -I "$STAGES/ramlog.py" map "$KERNEL/out/System.map" "$KERNEL/out/.config" \
+		$KERNEL_ADDR > "$T/zy-ramlog-map.txt"
+	cat "$T/zy-ramlog-map.txt"
+	python3 -I "$STAGES/boot-marks.py" "$T/boot.cmd.card" "$T/boot.cmd" --ramlog \
+		"$(sed -n 's/^base=//p' "$T/zy-ramlog-map.txt")" "$(sed -n 's/^size=//p' "$T/zy-ramlog-map.txt")"
+	touch -d "@$SOURCE_DATE_EPOCH" "$T/zy-ramlog-map.txt"
+	$M "$T/zy-ramlog-map.txt" ::zy-ramlog-map.txt
+else
+	python3 -I "$STAGES/boot-marks.py" "$T/boot.cmd.card" "$T/boot.cmd"
+fi
 "$HOST/bin/mkimage" -A arm64 -O linux -T script -C none -n "ZyperOS A/B" \
 	-d "$T/boot.cmd" "$T/boot.scr" > /dev/null
 

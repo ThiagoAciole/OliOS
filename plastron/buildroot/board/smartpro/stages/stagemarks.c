@@ -40,7 +40,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/klog.h>
+#include <sys/mman.h>
 #include <sys/mount.h>
+#include <sys/reboot.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <time.h>
@@ -180,6 +182,93 @@ static void bdmesg(struct buf *b, size_t tail)
 	}
 	bput(b, k + start, n - start);
 	free(k);
+}
+
+/* The SoC's registers, through /dev/mem: the watchdog that the RAM-log
+ * card's boot.scr arms before booti (boot-marks.py --ramlog), stopped here
+ * first, and PD23, which U-Boot's mark drives high for the panel's
+ * backlight, blinked so a tester sees that rdinit runs before anything is
+ * mounted: three slow blinks, and ten fast ones when there is no card */
+static uint32_t wdt_was;
+static char hw_note[160];
+
+#ifndef STAGEMARKS_TEST
+static volatile uint32_t *wdt_regs, *pio_regs;
+
+static volatile uint32_t *map_page(int fd, off_t page)
+{
+	void *p = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, page);
+
+	return p == MAP_FAILED ? NULL : p;
+}
+
+static void hw_open(void)
+{
+	int fd = open(ZDEV "/mem", O_RDWR | O_SYNC);
+
+	if (fd < 0) {
+		snprintf(hw_note, sizeof hw_note, "no /dev/mem: %s", strerror(errno));
+		return;
+	}
+	wdt_regs = map_page(fd, 0x03009000);
+	pio_regs = map_page(fd, 0x0300b000);
+	close(fd);
+	if (!wdt_regs) {
+		snprintf(hw_note, sizeof hw_note, "the watchdog's registers not mapped");
+		return;
+	}
+	/* WDOG0_MODE, 0x030090b8: 0 stops it */
+	wdt_was = wdt_regs[0xb8 / 4];
+	wdt_regs[0xb8 / 4] = 0;
+	snprintf(hw_note, sizeof hw_note, "watchdog mode was 0x%x (%s), now 0x%x; backlight pin %s",
+		 wdt_was, wdt_was & 1 ? "running" : "off", wdt_regs[0xb8 / 4],
+		 pio_regs ? "mapped" : "not mapped");
+}
+
+static void backlight(int on)
+{
+	uint32_t v;
+
+	if (!pio_regs)
+		return;
+	/* PD_CFG2 (0x0300b074) bits 31:28, PD23: output; PD_DATA bit 23 */
+	v = pio_regs[0x74 / 4];
+	pio_regs[0x74 / 4] = (v & ~(0xfu << 28)) | (1u << 28);
+	v = pio_regs[0x7c / 4];
+	pio_regs[0x7c / 4] = on ? v | (1u << 23) : v & ~(1u << 23);
+}
+
+static void restart(void)
+{
+	sync();
+	reboot(RB_AUTOBOOT);
+}
+#else
+static void hw_open(void)
+{
+	snprintf(hw_note, sizeof hw_note, "(the host's test: no registers)");
+}
+
+static void backlight(int on)
+{
+	(void)on;
+}
+
+static void restart(void)
+{
+}
+#endif
+
+static void blink(int n, int ms)
+{
+	int i;
+
+	for (i = 0; i < n; i++) {
+		backlight(0);
+		usleep(ms * 1000);
+		backlight(1);
+		usleep(ms * 1000);
+	}
 }
 
 /* The card's boot partition, "mmcblk0p1": the GPT's "boot" on an SD card */
@@ -725,6 +814,7 @@ static void first_mark(double found_at)
 	bprintf(&b, "8: rdinit runs: Linux started and ran the initramfs's first program\n");
 	bprintf(&b, "boot %d of this card, %.3f s after the kernel started\n", boot_number, uptime());
 	bprintf(&b, "the boot partition, %s, there at %.3f s\n", part, found_at);
+	bprintf(&b, "registers: %s\n", hw_note);
 	if (uname(&u) == 0)
 		bprintf(&b, "uname -a: %s %s %s %s %s\n", u.sysname, u.nodename, u.release, u.version, u.machine);
 	bprintf(&b, "cmdline: ");
@@ -759,6 +849,9 @@ int main(void)
 	mount("devtmpfs", ZDEV, "devtmpfs", 0, NULL);
 	mount("sysfs", ZSYS, "sysfs", 0, NULL);
 	mount("proc", ZPROC, "proc", 0, NULL);
+	hw_open();
+	say("%s", hw_note);
+	blink(3, 400);
 
 	/* The card is probed alongside the rest of the boot: up to 10 s */
 	for (i = 0; i < 1000; i++) {
@@ -770,8 +863,14 @@ int main(void)
 	}
 	if (part[0])
 		first_mark(found_at);
-	else
+	else {
 		say("no boot partition on an SD card after 10 s");
+		blink(10, 100);
+		/* On the RAM-log card (its boot.scr armed the watchdog), a restart
+		 * brings this start's kernel log back to the card through U-Boot */
+		if (wdt_was & 1)
+			restart();
+	}
 
 	t_start = uptime();
 	child = fork();
