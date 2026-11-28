@@ -471,6 +471,17 @@ de = Kein Computer gefunden. Manche Kabel laden nur: Probiere ein anderes.
 ja = パソコンが見つかりません。充電専用のケーブルもあります。別のケーブルを試してください。
 it = Nessun computer trovato. Alcuni cavi servono solo a ricaricare: provane un altro.
 
+[xfer.cable_a_to_c]
+note = On File Transfer's way in over the cable, under the Cable row while no computer has taken the handheld, on a handheld whose USB port is a host until File Transfer opens (its plat_usb_port's cable_hint): which cable works. A USB-C to USB-C cable makes such a port the power source and the computer waits; a cable with a USB-A end on the computer's side works. One line at menu size in the panel's inner width; keep USB-A and USB-C as they are.
+en = Use a USB-A to USB-C cable from the computer.
+zh-Hans = 请用 USB-A 转 USB-C 数据线连接电脑。
+es = Usa un cable USB-A a USB-C desde la computadora.
+pt-BR = Use um cabo USB-A para USB-C no computador.
+fr = Utilisez un câble USB-A vers USB-C depuis l'ordinateur.
+de = Nimm ein Kabel von USB-A auf USB-C am Computer.
+ja = パソコンとは USB-A - USB-C ケーブルでつないでください。
+it = Usa un cavo da USB-A a USB-C dal computer.
+
 [xfer.hint_no_answer]
 note = Under File Transfer's steps when a computer is on the cable but has not taken the handheld after 10 s. Up to three balanced lines.
 en = The computer does not answer. Try another USB port or cable.

@@ -683,6 +683,10 @@ for _way, _states in (("usb", ("unplugged", "taking", "opening", "nocomputer", "
     EXTRA.setdefault("steps-%s-nobrowser-noname" % _way, ("demo", "PS1", ["--hare-steps", _way, "nobrowser", "noname"]))
     # the way in with a long address, for the fit (DESIGN.md 11.35)
     EXTRA.setdefault("steps-%s-longaddr" % _way, ("demo", "PS1", ["--hare-steps", _way, "browser", "--hare-addr", "192.168.100.200"]))
+# the line about which cable under the cable's loading bar, on a port that is
+# a host until File Transfer holds it (src/usbport.h, cable_hint)
+EXTRA.setdefault("steps-usb-cable-note", ("demo", "PS1", ["--hare-cable-note", "--hare-steps", "usb", "taking"]))
+EXTRA.setdefault("steps-usb-cable-note-unplugged", ("demo", "PS1", ["--hare-cable-note", "--hare-steps", "usb", "unplugged"]))
 # the hotspot once someone came in: the news, network and PIN in the heading
 EXTRA.setdefault("hotspot-in", ("demo", "PS1", ["--hotspot", "ZyperOS-7A2B", "q7mx-3kpa", "1 signed in", "Tobu Tobu Girl.gb", "--hotspot-in"]))
 # What did you plug in? (DESIGN.md 11.36): each row focused, and the

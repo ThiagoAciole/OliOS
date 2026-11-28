@@ -93,6 +93,25 @@ const char *ur_fixed_role(const char *text);
  * is online, the charger's type and state. Cut at n - 1. */
 void ur_uevent_line(const char *uevent, char *out, unsigned long n);
 
+/* With one role for good (ROLE= in the defaults), the role the port should
+ * have now: "device" for ROLE=device; for ROLE=host, "device" while the
+ * launcher's request is alive (asked: a screen holds the port for a
+ * computer, File Transfer), and after it while the port is a device already
+ * and a computer's session is still on it (the gadget controller "default",
+ * "addressed" or "configured"): back to host then would put the port's 5 V
+ * against the computer's on its cable. Host otherwise: no request, or the
+ * session ended (the cable out reads "suspended" or "not attached"). *why,
+ * when not NULL, is the reason in words. */
+const char *ur_fixed_want(const char *fixed, int asked, const char *role_now,
+                          const char *udc_state, const char **why);
+
+/* The launcher's request (/run/usbrole/device): the process id written in
+ * it, 0 for an empty or a junk one */
+long ur_request_pid(const char *text);
+/* Whether the request holds the port: its process id, still alive (a
+ * launcher that stopped, a crash or a restart, holds nothing) */
+int ur_request_held(const char *text);
+
 /* The power on a USB supply's input from its voltage_avg in microvolts (the
  * RK817's VUSB ADC on the R36S, which charger_online misses while the RK817
  * itself feeds the pin), in words that change only when the fact does:

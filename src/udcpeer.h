@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* A computer on the USB cable, from the gadget controller's state alone, on
- * a device where nothing else can tell: the R36S (RK_PEER_FROM_UDC in
- * src/device/r36s.c). Its PHY's otg-port is disabled in every tree it has
- * (no ID pin, no B-valid, so no extcon answer), and its RK817 reads no
- * power from the OTG port, so plat_usb_peer said "nothing" with a Mac on the
- * cable and File Transfer said "No computer found" whatever happened.
+ * a device where nothing else can tell, while its port is held for a
+ * computer (a usb_port's peer, src/usbport.h): the R36S's (src/device/
+ * r36s.c). Its PHY's otg-port is disabled in every tree it has (no ID pin,
+ * no B-valid, so no extcon answer), and its RK817 reads no power from the
+ * OTG port, so plat_usb_peer said "nothing" with a Mac on the cable and File
+ * Transfer said "No computer found" whatever happened (test.3).
  *
  * The controller's state (/sys/class/udc/<udc>/state) is what a host does to
  * the gadget: a host's reset makes it "default", its address "addressed",

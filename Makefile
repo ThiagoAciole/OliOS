@@ -2298,12 +2298,12 @@ build-native/sshlink-check: tools/sshlink-check.c src/sshlink.c src/sshlink.h sr
 check-usblink: build-native/usblink-check
 	@./build-native/usblink-check
 
-build-native/usblink-check: tools/usblink-check.c src/usblink.c src/usblink.h src/usbpeer.h src/db.c src/atomic.c FORCE
+build-native/usblink-check: tools/usblink-check.c src/usblink.c src/usblink.h src/usbpeer.h src/usbport.c src/usbport.h src/db.c src/atomic.c FORCE
 	@mkdir -p build-native
 	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g \
 	      -DDEV_SCRIPT='"$(CURDIR)/build-native/usblink-check-S50dropbear"' \
 	      -DUSBLINK_CHECK_SCRIPT='"$(CURDIR)/build-native/usblink-check-S50dropbear"' \
-	      -o $@ tools/usblink-check.c src/usblink.c src/db.c src/atomic.c -lsqlite3
+	      -o $@ tools/usblink-check.c src/usblink.c src/usbport.c src/db.c src/atomic.c -lsqlite3
 
 # The device profiles (src/device/profile.h): each one whole, today's answers
 # for the Pixel 2, the Brick and the host's desktop, and the choice of one by

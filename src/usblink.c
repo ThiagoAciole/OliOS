@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include "usblink.h"
+#include "usbport.h"
 #include "usbpeer.h"
 
 /* What makes a development image (plastron's release build takes it out);
@@ -214,12 +215,24 @@ void usblink_for_transfer(void)
 {
 	g_asked = true;
 	g_want = false;
+	/* A port that is a host by default held for the computer first, so its
+	 * role is a device (5 V off first) before the link is bound (usbport.h);
+	 * nothing on any other port */
+	usbport_hold(true);
 	if (plat_usb_peer() == USB_PEER_UNKNOWN) return;
 	plat_usb_link(1);
 }
 
 void usblink_after_transfer(db *dev)
 {
+	/* Held: let go, the link left bound. usbrole makes the port a host again
+	 * once no computer's session is on it; the link unbound first would end
+	 * that session with the computer's cable still in, and feed its port
+	 * (usbport.h). Developer Mode's link goes with the screen there too. */
+	if (usbport_held()) {
+		usbport_hold(false);
+		return;
+	}
 	if (plat_usb_peer() == USB_PEER_UNKNOWN) return;
 	if (usblink_developer(dev) || g_dev_answer) return;
 	g_held = false;

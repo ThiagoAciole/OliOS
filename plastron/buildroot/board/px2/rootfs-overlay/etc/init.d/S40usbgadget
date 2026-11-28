@@ -20,13 +20,10 @@
 # ZyperOS's question says otherwise.
 GADGET=/sys/kernel/config/usb_gadget/px2
 # The device's own name for the computer and its folder on the card, where
-# another board shares this script (the R36S's /etc/default/usbgadget): the
-# Pixel 2's without that file
+# another board shares this script (its /etc/default/usbgadget): the Pixel
+# 2's without that file
 PRODUCT="GKD Pixel 2"
 USERDATA=pixel2
-# BIND=always: bound at boot in any mode, on a device that sees a computer
-# only through its bound gadget (the R36S: src/udcpeer.h)
-BIND=
 [ -r /etc/default/usbgadget ] && . /etc/default/usbgadget
 
 case "$1" in
@@ -34,9 +31,14 @@ start)
 	# The port's role switch starts out as host. Make it a device, so the
 	# gadget actually connects (only ever this way: going host while the
 	# Mac supplies VBUS is what ROCKNIX's script warns can fry a board).
-	for role in /sys/class/usb_role/*/role; do
-		[ -w "$role" ] && echo device > "$role"
-	done
+	# Not where the board's usbrole defaults hold the port a host for good
+	# (ROLE=host): the role is usbrole's there, and File Transfer asks it
+	# for a device.
+	if ! grep -qx 'ROLE=host' /etc/default/usbrole 2>/dev/null; then
+		for role in /sys/class/usb_role/*/role; do
+			[ -w "$role" ] && echo device > "$role"
+		done
+	fi
 	for _ in 1 2 3 4 5 6 7 8 9 10; do
 		[ -n "$(ls /sys/class/udc 2>/dev/null)" ] && break
 		sleep 0.1
@@ -74,9 +76,7 @@ start)
 	# a development image's only (one that starts dropbear), on unless the
 	# card's .userdata/<device>/developer, which ZyperOS keeps, says "0". A
 	# release image binds nothing here, whatever a development image left on
-	# the card; but with BIND=always (the R36S, above) every image binds it,
-	# its only way to see a computer. This runs after datapart has mounted
-	# the card.
+	# the card. This runs after datapart has mounted the card.
 	dev=0
 	if [ -e /etc/init.d/S50dropbear ]; then
 		dev=1
@@ -85,7 +85,7 @@ start)
 			read -r v < "/mnt/SDCARD/.userdata/$USERDATA/developer"
 		[ "$v" = 0 ] && dev=0
 	fi
-	{ [ "$dev" = 1 ] || [ "$BIND" = always ]; } && ls /sys/class/udc | head -n1 > UDC
+	[ "$dev" = 1 ] && ls /sys/class/udc | head -n1 > UDC
 	ip link set usb0 up
 	ip addr add 10.42.0.1/30 brd + dev usb0
 	udhcpd /etc/udhcpd.conf

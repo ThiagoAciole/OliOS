@@ -38,9 +38,13 @@
  * to full: the volume the player moves is a software one in front of it
  * (asound.conf's pcm.usb), the same for every DAC.
  *
- * Or one role for good, where the port has no pin to follow: ROLE=device in
- * /etc/default/usbrole (the R36S's, board/r36s/rootfs-overlay, which says
- * why). Nothing is asked about then, and the rest below works as ever.
+ * Or one role for good, where the port has no pin to follow: ROLE=device or
+ * ROLE=host in /etc/default/usbrole (a board's rootfs-overlay, which says
+ * why). Nothing is asked about then, and the rest below works as ever. A
+ * port that is a host for good yields to the launcher while it holds the
+ * port for a computer (DEVICE_FILE, its process id: the launcher's
+ * src/usbport.h), and stays a device after while a computer's session is
+ * on the cable (rule.c, ur_fixed_want).
  *
  * And it loads the driver for anything plugged in that has one as a module,
  * by the alias the kernel gives the device, as udev would: a USB Wi-Fi
@@ -75,6 +79,7 @@ static char role_file[320];    /* the role switch */
 #define RUN_DIR    "/run/usbrole"
 #define STATE_FILE RUN_DIR "/state"
 #define HOST_FILE  RUN_DIR "/host"
+#define DEVICE_FILE RUN_DIR "/device"  /* the launcher holds the port for a computer */
 #define MODE_FILE  RUN_DIR "/mode"
 static int run_ok;             /* RUN_DIR is root's own directory */
 static const char *fixed_role; /* "host" or "device" for good, or NULL */
@@ -211,6 +216,7 @@ static void run_dir(void)
 		return;
 	}
 	unlink(HOST_FILE);             /* a request from before this start */
+	unlink(DEVICE_FILE);           /* and a hold from before it */
 	run_ok = 1;
 	read_mode();                   /* the setting the launcher left, if any */
 }
@@ -344,21 +350,22 @@ static void regdump_line(const char *path, char *out, size_t n)
 	ur_dwc2_line(dump, out, n);
 }
 
-/* Once, at the start, with one role for good and the gadget bound: the
- * controller's pull-up taken off for a tenth of a second and the D+ D-
- * lines read. Nothing pulls them up but a device's upstream port: a hub
+/* Once a start, with one role for good, the first time the port is a device
+ * with the gadget bound and no computer on it yet: the controller's pull-up
+ * taken off for a tenth of a second and the D+ D- lines read. Nothing pulls them up but a device's upstream port: a hub
  * between the port and the controller (dArkOSen's KERNEL/
  * USB_Gadget_Mass_Storage.md: some boards with Wi-Fi have one, and a hub
  * cannot pass a gadget to a computer), powered, shows as D+ high; a
  * computer's port (its pull-downs) or nothing shows both low. */
-static void line_probe(void)
+static int line_probe(void)
 {
 	DIR *d, *g;
 	struct dirent *e, *u;
 	char path[320], words[700], line[800];
+	int ran = 0;
 
-	if (!fixed_role || strcmp(fixed_role, "device") || !(d = opendir("/sys/class/udc")))
-		return;
+	if (!fixed_role || !(d = opendir("/sys/class/udc")))
+		return 0;
 	while ((e = readdir(d))) {
 		const char *k;
 		int fd;
@@ -368,8 +375,7 @@ static void line_probe(void)
 		if ((fd = open(path, O_WRONLY | O_CLOEXEC)) < 0) continue;
 		if (write(fd, "disconnect", 10) != 10) {
 			close(fd);
-			log_to_kernel("usbrole: the line probe: no gadget bound to take the pull-up off\n");
-			continue;
+			continue;            /* no gadget bound yet: the next look */
 		}
 		usleep(100000);
 		words[0] = '\0';
@@ -397,8 +403,10 @@ static void line_probe(void)
 		         "(a powered hub's or a device's upstream port on the lines)"
 		         : "D+ low (nothing pulls it up: no powered hub on the lines)", words[0] ? words : "-");
 		log_to_kernel(line);
+		ran = 1;
 	}
 	closedir(d);
+	return ran;
 }
 
 static void log_facts(void)
@@ -524,6 +532,54 @@ static void log_facts(void)
 	}
 }
 
+/* The first gadget controller's state, its line end off, "" unreadable */
+static void udc_state(char *out, size_t n)
+{
+	DIR *d = opendir("/sys/class/udc");
+	struct dirent *e;
+
+	out[0] = '\0';
+	while (d && !out[0] && (e = readdir(d))) {
+		char path[320];
+
+		if (e->d_name[0] == '.') continue;
+		snprintf(path, sizeof path, "/sys/class/udc/%s/state", e->d_name);
+		if (read_line(path, out, n) < 0) out[0] = '\0';
+	}
+	if (d) closedir(d);
+}
+
+/* The launcher's hold (DEVICE_FILE): a regular file of root's, a few bytes,
+ * its process id, which must still live: a launcher that stopped (a crash, a
+ * restart) holds nothing, and its file goes */
+static int device_asked(void)
+{
+	char text[32];
+	struct stat st;
+	ssize_t got;
+	int fd;
+
+	if (!run_ok)
+		return 0;
+	fd = open(DEVICE_FILE, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+	if (fd < 0)
+		return 0;
+	if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_uid != 0 ||
+	    st.st_size >= (off_t)sizeof text) {
+		close(fd);
+		unlink(DEVICE_FILE);
+		return 0;
+	}
+	got = read(fd, text, sizeof text - 1);
+	close(fd);
+	text[got > 0 ? got : 0] = '\0';
+	if (ur_request_held(text))
+		return 1;
+	unlink(DEVICE_FILE);
+	log_to_kernel("usbrole: the launcher that held the port is gone: its hold let go\n");
+	return 0;
+}
+
 /* The port's facts, rule.c's answer, and the role switch set to it. How
  * long until it wants to look again with no event, 0 for not. */
 static unsigned follow_pin(void)
@@ -538,14 +594,29 @@ static unsigned follow_pin(void)
 	if (read_line(role_file, role, sizeof role) < 0)
 		return 0;
 	if (fixed_role) {
+		static int probed;
+		char udc[32], line[200];
+		const char *why;
+
 		in = (ur_sense){ 0 };
-		write_state(&in, fixed_role);
-		if (strcmp(role, fixed_role) && (fd = open(role_file, O_WRONLY | O_CLOEXEC)) >= 0) {
-			if (write(fd, fixed_role, strlen(fixed_role)) > 0)
-				log_to_kernel(strcmp(fixed_role, "host") ? "usbrole: device for good\n"
-				                                         : "usbrole: host for good\n");
+		udc_state(udc, sizeof udc);
+		want = ur_fixed_want(fixed_role, device_asked(), role, udc, &why);
+		write_state(&in, want);
+		if (strcmp(role, want) && (fd = open(role_file, O_WRONLY | O_CLOEXEC)) >= 0) {
+			/* to device, the controller's driver turns its vbus-supply (the
+			 * port's 5 V) off before the device role, its own order
+			 * (dwc2's conn_id_status_change); to host, on again */
+			if (write(fd, want, strlen(want)) > 0) {
+				snprintf(line, sizeof line, "usbrole: %s: %s (the gadget controller %s)\n",
+				         want, why, udc[0] ? udc : "-");
+				log_to_kernel(line);
+				snprintf(role, sizeof role, "%s", want);
+			}
 			close(fd);
 		}
+		/* the line probe once, on a device port with no computer yet */
+		if (!probed && !strcmp(role, "device") && !strncmp(udc, "not attached", 12))
+			probed = line_probe();
 		log_facts();
 		return FACTS_MS;
 	}
@@ -683,7 +754,7 @@ int main(void)
 	run_dir();
 	int watch = run_ok ? inotify_init1(IN_NONBLOCK | IN_CLOEXEC) : -1;
 
-	if (watch >= 0 && inotify_add_watch(watch, RUN_DIR, IN_CLOSE_WRITE | IN_MOVED_TO) < 0) {
+	if (watch >= 0 && inotify_add_watch(watch, RUN_DIR, IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE) < 0) {
 		close(watch);
 		watch = -1;
 	}
@@ -691,7 +762,6 @@ int main(void)
 	 * only setuplog mounts, and only on a first start */
 	if (fixed_role && access("/sys/kernel/debug/usb", F_OK) != 0 &&
 	    mount("debugfs", "/sys/kernel/debug", "debugfs", 0, NULL) < 0) { /* the facts go without */ }
-	line_probe();
 	unsigned again = follow_pin();
 	/* A DAC already in, if init restarted us. Card 0 is the RK817. */
 	for (int card = 1; card < 8; card++)

@@ -2,6 +2,8 @@
 /* See rule.h. */
 #include "rule.h"
 
+#include <errno.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -197,4 +199,51 @@ void ur_dwc2_line(const char *dump, char *out, unsigned long n)
 		    (v >> 12) & 1, v & 1, (v >> 2) & 1, (v >> 10) & 1, (v >> 11) & 1);
 #undef PUT
 	if (!used) snprintf(out, n, "-");
+}
+
+static int udc_session(const char *state)
+{
+	return state && (!strncmp(state, "configured", 10) || !strncmp(state, "addressed", 9) ||
+	                 !strncmp(state, "default", 7));
+}
+
+const char *ur_fixed_want(const char *fixed, int asked, const char *role_now,
+                          const char *udc_state, const char **why)
+{
+	const char *w;
+	const char *want;
+
+	if (!fixed || strcmp(fixed, "host")) {
+		want = "device";
+		w = "a device for good";
+	} else if (asked) {
+		want = "device";
+		w = "the launcher holds the port for a computer";
+	} else if (role_now && !strncmp(role_now, "device", 6) && udc_session(udc_state)) {
+		want = "device";
+		w = "let go, and a computer's session still on the cable: a device until it ends";
+	} else {
+		want = "host";
+		w = "a host for good, nothing holding the port";
+	}
+	if (why) *why = w;
+	return want;
+}
+
+long ur_request_pid(const char *text)
+{
+	char *end;
+	long pid;
+
+	if (!text) return 0;
+	pid = strtol(text, &end, 10);
+	if (end == text || pid <= 0 || (*end && *end != '\n')) return 0;
+	return pid;
+}
+
+int ur_request_held(const char *text)
+{
+	long pid = ur_request_pid(text);
+
+	return pid > 0 && (kill((pid_t)pid, 0) == 0 || errno == EPERM);
 }

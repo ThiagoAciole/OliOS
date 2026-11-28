@@ -15,10 +15,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "../src/usblink.h"
 #include "../src/usbpeer.h"
+#include "../src/usbport.h"
 
 static int failures;
 
@@ -38,7 +40,21 @@ static usb_peer g_port = USB_PEER_NONE;
 static bool     g_bound;
 static int      g_binds;
 
-usb_peer plat_usb_peer(void) { return g_port; }
+/* The port's policy (src/usbport.h): the default's, or one that is a host
+ * by default, whose peer while held is g_port. plat_usb_peer goes through
+ * usbport_peer for a policy with a peer, as the device files do. */
+static usb_peer held_peer(void) { return g_port; }
+static const usb_port k_default = { false, NULL, 0 };
+static const usb_port k_host = { true, held_peer, 0 };
+static const usb_port *g_policy = &k_default;
+const usb_port *plat_usb_port(void) { return g_policy; }
+
+usb_peer plat_usb_peer(void) { return g_policy->peer ? usbport_peer() : g_port; }
+
+/* At each bind: whether the port was held, and its request for usbrole
+ * written, before the link was asked for */
+static char g_request[300];
+static bool g_held_at_bind, g_request_at_bind;
 
 /* The controller's say on the link: -1 cannot tell (the Brick), 0, 1 */
 static int g_configured = -1;
@@ -47,7 +63,12 @@ int plat_usb_configured(void) { return g_configured; }
 bool plat_usb_link(int op)
 {
 	if (op == 2) g_bound = false;            /* a fresh link: off, then on */
-	if ((op == 1 || op == 2) && !g_bound) { g_bound = true; g_binds++; }
+	if ((op == 1 || op == 2) && !g_bound) {
+		g_bound = true;
+		g_binds++;
+		g_held_at_bind = usbport_held();
+		g_request_at_bind = access(g_request, F_OK) == 0;
+	}
 	if (op == 0) g_bound = false;
 	return g_bound;
 }
@@ -240,6 +261,68 @@ int main(void)
 	usblink_set_developer(db_dev(), dir, true);
 	CHECK(g_bound && flag() == 1 && !step(), "on again did not bind, or asked");
 
+	printf("  a port that is a host by default (usbport.h):\n");
+	{
+		char bus[320], line[32];
+		FILE *rf;
+
+		snprintf(bus, sizeof bus, "%s/bus", dir);
+		mkdir(bus, 0700);
+		snprintf(g_request, sizeof g_request, "%s/device", dir);
+		usbport_set_dirs(dir, bus);
+		g_policy = &k_host;
+		g_bound = false;
+		/* Developer Mode on, a computer's cable in: nothing holds the port,
+		 * so no question at the plug and no link bound */
+		g_port = USB_PEER_COMPUTER;
+		CHECK(usblink_developer(db_dev()), "Developer Mode was meant to be on here");
+		plat_usb_link(0);
+		g_bound = false;
+		CHECK(!step() && !step() && !wants(), "a host port's plug was asked about");
+		CHECK(!g_bound, "a host port's Developer Mode bound the link with nothing holding it");
+		CHECK(access(g_request, F_OK) != 0, "a request for usbrole with nothing holding the port");
+		/* File Transfer opens: held first, the request written with this
+		 * process's id, then the link bound */
+		usblink_for_transfer();
+		CHECK(usbport_held(), "File Transfer did not hold the port");
+		CHECK(g_bound && g_held_at_bind && g_request_at_bind,
+		      "the link bound before the port was held (bound %d, held %d, request %d)",
+		      g_bound, g_held_at_bind, g_request_at_bind);
+		rf = fopen(g_request, "r");
+		CHECK(rf && fgets(line, sizeof line, rf) && atol(line) == (long)getpid(),
+		      "the request does not name this launcher");
+		if (rf) fclose(rf);
+		/* while held, the computer is the port's own peer: no question */
+		CHECK(plat_usb_peer() == USB_PEER_COMPUTER, "a held port did not read its computer");
+		CHECK(!step(), "a held port's computer was asked about");
+		/* File Transfer closes: let go, the request gone, the link left
+		 * bound (usbrole ends the device role once the computer's session
+		 * does) */
+		usblink_after_transfer(db_dev());
+		CHECK(!usbport_held() && access(g_request, F_OK) != 0, "File Transfer's close did not let go");
+		CHECK(g_bound, "the link unbound at the close, ending the computer's session with its cable in");
+		CHECK(plat_usb_peer() == USB_PEER_UNKNOWN, "a let-go host port still read a peer");
+		/* the bus's devices: free with only a root hub, not with a device */
+		snprintf(line, sizeof line, "usb1");
+		{
+			char p[400];
+
+			snprintf(p, sizeof p, "%s/usb1", bus); mkdir(p, 0700);
+			snprintf(p, sizeof p, "%s/1-0:1.0", bus); mkdir(p, 0700);
+			CHECK(usbport_free(), "a root hub alone read as a device on the port");
+			snprintf(p, sizeof p, "%s/1-1", bus); mkdir(p, 0700);
+			CHECK(!usbport_free(), "a Wi-Fi adapter on the port read as free");
+			rmdir(p);
+			snprintf(p, sizeof p, "%s/usb1", bus); rmdir(p);
+			snprintf(p, sizeof p, "%s/1-0:1.0", bus); rmdir(p);
+		}
+		rmdir(bus);
+		/* the default port: holding does nothing, as before */
+		g_policy = &k_default;
+		usbport_hold(true);
+		CHECK(!usbport_held() && access(g_request, F_OK) != 0, "the default port was held");
+	}
+
 	db_shutdown();
 	unlink(dev); unlink(lib); unlink(flag_path); unlink(script);
 	{
@@ -257,6 +340,7 @@ int main(void)
 	}
 	printf("usblink: a computer is asked about once per plug and a charger never; every choice ends "
 	       "with its screen or its cable; Developer Mode keeps the link, by default only on a "
-	       "development image, and its file says so for the next boot\n");
+	       "development image, and its file says so for the next boot; a port that is a host by "
+	       "default is never asked about, held before File Transfer binds and let go at its close\n");
 	return 0;
 }

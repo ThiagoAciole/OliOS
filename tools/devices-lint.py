@@ -16,6 +16,16 @@ In src/*.c and src/*.h, outside src/device/ and src/profile.c, it fails on:
 src/usblink.c may still compare with USB_PEER_UNKNOWN: it acts on the peer
 it is told, not on which device it runs on.
 
+And no device by name in a condition for the USB port's behaviour, in the
+launcher's shared USB code (src/ outside src/device/: its usb, udc,
+gadget, xfer, link, cable, hare, sshlink, devmode, phonelink and hotspot
+files) or in plastron's and the card's shared scripts
+(package/usbrole, board/px2's init scripts, board/zyperos, sd/zyperos): an
+r36s, R36S, pixel2 or PIXEL2 word in an if, an #if, a case, a test, a ?: or
+an && / ||. A device's behaviour enters through its own file (src/device/,
+src/usbport.h's plat_usb_port) or its board's defaults
+(board/<board>/rootfs-overlay/etc/default/*). Comments may cite a device.
+
     python3 tools/devices-lint.py        (make check-devices runs it)
 """
 import re
@@ -29,12 +39,25 @@ RULES = [
     (re.compile(r'access\(\s*("/usr/sbin/|HOSTAPD\b)'), 'a system program by its file: use plat_system_has()'),
     (re.compile(r'plat_usb_peer\(\)\s*[!=]=\s*USB_PEER_UNKNOWN|USB_PEER_UNKNOWN\s*[!=]=\s*plat_usb_peer\(\)'),
      'the USB peer as a device guess: use the profile (usb_shared_port, wifi)'),
-    (re.compile(r'"(pixel2|brick|smartpro)"'), 'a device by name: ask the profile'),
+    (re.compile(r'"(pixel2|brick|smartpro|r36s)"'), 'a device by name: ask the profile'),
     (re.compile(r'\bdevice_profile_(pixel2|brick|smartpro|desktop)\b'),
      'a device\'s profile by name (a device build links its own alone): use plat_profile() or plat_profile_at()'),
     (re.compile(r'\btd_model_(pixel2|brick|smartpro|desktop)\b'),
      'a handheld\'s model by name (a device build links its own alone): use plat_profile()->model'),
 ]
+# A device's name in a condition (above), in C with its comments out
+COND_C = re.compile(r'^\s*#\s*(if|ifdef|ifndef|elif)\b|\b(if|while|switch|case)\b|\?|&&|\|\|')
+DEVICE_WORD = re.compile(r'\b\w*(r36s|R36S|pixel2|PIXEL2)\w*\b')
+# and in shell, its comments out
+COND_SH = re.compile(r'\b(if|elif|while|case|test)\b|\[|&&|\|\|')
+SHARED_SH = ['plastron/buildroot/board/px2/rootfs-overlay/etc/init.d/S40usbgadget',
+             'plastron/buildroot/board/px2/rootfs-overlay/etc/init.d/datapart',
+             'plastron/buildroot/board/px2/rootfs-overlay/etc/init.d/wpa_supplicant',
+             'sd/zyperos/launch.sh']
+SHARED_C = ['plastron/buildroot/package/usbrole/src']
+# the launcher's USB files: the port, its link and what runs over it
+USB_FILE = re.compile(r'usb|udc|gadget|xfer|link|cable|hare|sshlink|devmode|phonelink|hotspot')
+
 # Files a rule does not apply to, each with its reason
 ALLOW = {
     ('src/usblink.c', 1): 'acts on the peer it is told about',
@@ -88,10 +111,30 @@ def main():
                 line = text.count('\n', 0, m.start()) + 1
                 print(f'FAIL {rel}:{line}: {why}')
                 bad += 1
+    # a device by name in a condition: the launcher's shared C, usbrole's
+    c_files = [p for p in sorted(SRC.glob('*.[ch]')) if USB_FILE.search(p.name)]
+    for d in SHARED_C:
+        c_files += sorted((ROOT / d).glob('*.[ch]'))
+    for path in c_files:
+        rel = path.relative_to(ROOT).as_posix()
+        text = strip_comments(path.read_text(errors='replace'))
+        for n, line in enumerate(text.split('\n'), 1):
+            if COND_C.search(line) and DEVICE_WORD.search(line):
+                print(f'FAIL {rel}:{n}: a device by name in a condition: give it a hook in its device file')
+                bad += 1
+    for rel in SHARED_SH:
+        path = ROOT / rel
+        if not path.is_file():
+            continue
+        for n, line in enumerate(path.read_text(errors='replace').split('\n'), 1):
+            code = re.sub(r'(^|\s)#.*$', '', line)
+            if COND_SH.search(code) and DEVICE_WORD.search(code):
+                print(f'FAIL {rel}:{n}: a device by name in a condition: read the board\'s etc/default file')
+                bad += 1
     if bad:
         print(f'devices-lint: {bad} device guess(es)')
         return 1
-    print('devices-lint: no device guessed in src/')
+    print('devices-lint: no device guessed in src/, and no device by name in a shared condition')
     return 0
 
 

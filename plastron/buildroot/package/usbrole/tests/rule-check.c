@@ -9,6 +9,8 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include "../src/rule.h"
 
@@ -400,15 +402,15 @@ static void fixed_and_facts(void)
 	CHECK(ur_fixed_role("# why\nROLE=device\n") && !strcmp(ur_fixed_role("# why\nROLE=device\n"), "device"),
 	      "ROLE=device after a comment");
 	CHECK(ur_fixed_role("ROLE=host") && !strcmp(ur_fixed_role("ROLE=host"), "host"), "ROLE=host at the end");
-	/* The R36S's own: a device for good, so a computer on its cable never
-	 * meets the port's power (test.2 had it a host: 2026-11-28) */
+	/* The R36S's own: a host for good, as ArkOS has it (a Wi-Fi adapter, a
+	 * pad, a drive at once), a device only while File Transfer holds it */
 	f = fopen("plastron/buildroot/board/r36s/rootfs-overlay/etc/default/usbrole", "r");
 	CHECK(f != NULL, "the R36S's /etc/default/usbrole is there (run from the repository's top)");
 	if (f) {
 		got = fread(text, 1, sizeof text - 1, f);
 		fclose(f);
 		text[got] = '\0';
-		CHECK(ur_fixed_role(text) && !strcmp(ur_fixed_role(text), "device"), "the R36S's port is a device for good");
+		CHECK(ur_fixed_role(text) && !strcmp(ur_fixed_role(text), "host"), "the R36S's port is a host for good");
 	}
 	ur_uevent_line("POWER_SUPPLY_NAME=rk817-charger\nPOWER_SUPPLY_TYPE=USB\nPOWER_SUPPLY_ONLINE=1\n"
 	               "POWER_SUPPLY_VOLTAGE_NOW=5012000\nPOWER_SUPPLY_USB_TYPE=[SDP] DCP\n", out, sizeof out);
@@ -460,9 +462,75 @@ static void r36s_facts(void)
 	      "VUSB in words");
 }
 
+/* A port that is a host for good (ROLE=host) and the launcher's hold
+ * (/run/usbrole/device): a device only while File Transfer holds it, and
+ * after while a computer's session is on the cable; a host again when it
+ * ends, and when the launcher that held it is gone (its request's process
+ * dead: usbrole drops the request, so asked is 0, the restart path). The
+ * 5 V off before the device role is the controller driver's own order on
+ * the role write (dwc2_conn_id_status_change); usbrole writes the role and
+ * nothing else. */
+static void host_for_good(void)
+{
+	const char *why = NULL;
+
+	/* boot and normal use: host, whatever the gadget controller says */
+	CHECK(!strcmp(ur_fixed_want("host", 0, "host", "not attached", &why), "host") && why,
+	      "the boot's port a host");
+	CHECK(!strcmp(ur_fixed_want("host", 0, "host", "configured", NULL), "host"),
+	      "a host with no hold stays a host, even with a stale controller state");
+	/* File Transfer opens: held, a device; the computer takes the gadget */
+	CHECK(!strcmp(ur_fixed_want("host", 1, "host", "not attached", NULL), "device"),
+	      "File Transfer's hold made no device");
+	CHECK(!strcmp(ur_fixed_want("host", 1, "device", "configured", NULL), "device"),
+	      "a held port with a computer left device");
+	/* File Transfer closes with the computer's cable in: a device until the
+	 * session ends, so the port never feeds the computer's own 5 V */
+	CHECK(!strcmp(ur_fixed_want("host", 0, "device", "configured", &why), "device") &&
+	      strstr(why, "session"), "let go with a computer on the cable: host at once");
+	CHECK(!strcmp(ur_fixed_want("host", 0, "device", "addressed", NULL), "device") &&
+	      !strcmp(ur_fixed_want("host", 0, "device", "default", NULL), "device"),
+	      "a computer's reset or address after the hold: host at once");
+	/* the cable out (the bus idle) or nothing came: host again */
+	CHECK(!strcmp(ur_fixed_want("host", 0, "device", "suspended", NULL), "host"),
+	      "the cable out, still a device");
+	CHECK(!strcmp(ur_fixed_want("host", 0, "device", "not attached", NULL), "host"),
+	      "nobody came, still a device");
+	CHECK(!strcmp(ur_fixed_want("host", 0, "device", "", NULL), "host"),
+	      "an unreadable controller, still a device");
+	/* ROLE=device stays a device, held or not */
+	CHECK(!strcmp(ur_fixed_want("device", 0, "device", "not attached", NULL), "device") &&
+	      !strcmp(ur_fixed_want("device", 1, "host", "configured", NULL), "device"),
+	      "ROLE=device moved");
+	/* the request's text: the process id, or none */
+	CHECK(ur_request_pid("145\n") == 145 && ur_request_pid("145") == 145, "a process id not read");
+	CHECK(!ur_request_pid("") && !ur_request_pid("abc") && !ur_request_pid("-3\n") &&
+	      !ur_request_pid("12x") && !ur_request_pid(NULL), "a junk request read as a process id");
+	/* the restart path: a request whose launcher lives holds the port; one
+	 * whose launcher is gone (a crash, a restart) does not, so the port is
+	 * a host again */
+	{
+		char text[32];
+		pid_t child = fork();
+
+		snprintf(text, sizeof text, "%ld\n", (long)getpid());
+		CHECK(ur_request_held(text), "a living launcher's hold not held");
+		if (child == 0) _exit(0);
+		if (child > 0) {
+			waitpid(child, NULL, 0);
+			snprintf(text, sizeof text, "%ld\n", (long)child);
+			CHECK(!ur_request_held(text), "a gone launcher's hold still held");
+			CHECK(!strcmp(ur_fixed_want("host", ur_request_held(text), "device", "suspended", NULL), "host"),
+			      "after a crash the port did not come back to host");
+		}
+		CHECK(!ur_request_held("junk"), "a junk request held the port");
+	}
+}
+
 int main(void)
 {
 	fixed_and_facts();
+	host_for_good();
 	r36s_facts();
 	mac_replugs();
 	quick_swap();
@@ -481,6 +549,6 @@ int main(void)
 	}
 	printf("usbrole rule-check: the Mac's plugs of 2026-11-10 never host unanswered; the quick swap and a "
 	       "game's plug asked and powered on the answer; Power Automatically after its settle, fed to the Mac's dropping port at most once; never with "
-	       "power in, a detection, a failed reading or a computer on the bus; the R36S's port a device for good, and its facts one line each\n");
+	       "power in, a detection, a failed reading or a computer on the bus; a port that is a host for good a device only while the launcher holds it or a computer's session lasts, and a host again when its launcher is gone; the facts one line each\n");
 	return 0;
 }
