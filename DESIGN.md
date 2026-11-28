@@ -4459,7 +4459,13 @@ quarters of the way, 63% of that in 3 s (never the whole: the computer has
 not done it yet); no computer, or one waiting for power, does not creep.
 The fill eases up in 150 ms and drops at once when a step is lost (the cable
 out). The step row under the rule says which step it is on. Once the address
-is in, the bar runs to its end and the way in takes its place.
+is in, the bar runs to its end and the way in takes its place. On a handheld
+whose USB port is a host until File Transfer holds it (the R36S, its
+`plat_usb_port`'s `cable_hint`, src/usbport.h), one short line under the
+bar says which cable works, "Use a USB-A to USB-C cable." in **meta**
+**text-soft**, its cap centre 286 down the header (two balanced lines only
+where a language's words do not fit one): a USB-C to USB-C cable meets that
+port's power side and the computer waits (`--hare-cable-note`).
 
 The hotspot screen (11.16) keeps its code, network and password and PIN
 until someone comes in; it is its own way in.

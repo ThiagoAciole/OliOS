@@ -1565,6 +1565,17 @@ build-native/mdns-check: tools/mdns-check.c src/mdns.c src/mdns.h FORCE
 	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g $(MEDIA_SAN) \
 	      -o $@ tools/mdns-check.c src/mdns.c
 
+# A computer from the gadget controller's state alone (src/udcpeer.h), the
+# R36S's plat_usb_peer (RK_PEER_FROM_UDC): a Mac enumerating, asleep and
+# unplugged, a charger's reset never a computer, each change said.
+check-udcpeer: build-native/udcpeer-check
+	@./build-native/udcpeer-check
+
+build-native/udcpeer-check: tools/udcpeer-check.c src/udcpeer.c src/udcpeer.h src/usbpeer.h FORCE
+	@mkdir -p build-native
+	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g $(MEDIA_SAN) \
+	      -o $@ tools/udcpeer-check.c src/udcpeer.c
+
 # File Transfer's link steps (src/linksteps.h): the cable, the address and
 # the browser, each hint at its time, a replug, Wi-Fi, and the device's
 # /proc/net/arp and UDC state as they read.
@@ -2264,12 +2275,25 @@ build-native/sshlink-check: tools/sshlink-check.c src/sshlink.c src/sshlink.h sr
 check-usblink: build-native/usblink-check
 	@./build-native/usblink-check
 
-build-native/usblink-check: tools/usblink-check.c src/usblink.c src/usblink.h src/usbpeer.h src/db.c src/atomic.c FORCE
+build-native/usblink-check: tools/usblink-check.c src/usblink.c src/usblink.h src/usbpeer.h src/usbport.c src/usbport.h src/udcpeer.c src/udcpeer.h src/db.c src/atomic.c FORCE
 	@mkdir -p build-native
 	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g \
 	      -DDEV_SCRIPT='"$(CURDIR)/build-native/usblink-check-S50dropbear"' \
 	      -DUSBLINK_CHECK_SCRIPT='"$(CURDIR)/build-native/usblink-check-S50dropbear"' \
-	      -o $@ tools/usblink-check.c src/usblink.c src/db.c src/atomic.c -lsqlite3
+	      -o $@ tools/usblink-check.c src/usblink.c src/usbport.c src/udcpeer.c src/db.c src/atomic.c -lsqlite3
+
+# A port that is a USB host by default, held for a computer by File Transfer
+# (src/usbport.h): the launcher's code and usbrole's rule together, usbrole's
+# loop and the kernel's role switch played by the check (tools/usbhold-check.c)
+check-usbhold: build-native/usbhold-check
+	@./build-native/usbhold-check
+
+build-native/usbhold-check: tools/usbhold-check.c src/usblink.c src/usblink.h src/usbpeer.h src/usbport.c src/usbport.h src/udcpeer.c src/udcpeer.h plastron/buildroot/package/usbrole/src/rule.c plastron/buildroot/package/usbrole/src/rule.h FORCE
+	@mkdir -p build-native
+	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g \
+	      -DDEV_SCRIPT='"$(CURDIR)/build-native/usbhold-check-no-dropbear"' \
+	      -o $@ tools/usbhold-check.c src/usblink.c src/usbport.c src/udcpeer.c \
+	      plastron/buildroot/package/usbrole/src/rule.c
 
 # The device profiles (src/device/profile.h): each one whole, today's answers
 # for the Pixel 2, the Brick and the host's desktop, and the choice of one by

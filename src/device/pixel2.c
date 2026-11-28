@@ -1624,6 +1624,8 @@ bool plat_usb_audio_present(void)
  * a DAC: the one port can't be on a computer's cable then. With an adapter,
  * files go over the air instead, Over The Hare as on the Brick. One small
  * read of the role switch, asked as menus are built. */
+#include "usbport.h"     /* the port's policy: plat_usb_port */
+
 #define CABLE_ADDR "10.42.0.1"
 #define USB_ROLE   "/sys/class/usb_role/ff300000.usb-role-switch/role"
 
@@ -1636,7 +1638,9 @@ bool plat_cable_link(char *addr, size_t n)
 		if (read(fd, role, sizeof role - 1) < 0) role[0] = '\0';
 		close(fd);
 	}
-	if (!strncmp(role, "host", 4)) return false;
+	/* A port that is a host by default (usbport.h) is a computer's cable
+	 * whenever nothing is plugged into it: File Transfer holds it then */
+	if (!strncmp(role, "host", 4) && !(plat_usb_port()->host_default && usbport_free())) return false;
 	if (addr && n) snprintf(addr, n, "%s", CABLE_ADDR);
 	return true;
 }
@@ -1659,6 +1663,8 @@ usb_peer plat_usb_peer(void)
 	 * what was asked started (gadget.h) */
 	link_setup();
 	gadget_pump();
+	/* A port with a policy of its own says what is on it (usbport.h) */
+	if (plat_usb_port()->peer) return usbport_peer();
 
 	/* No power coming in is nothing on the port, whatever the extcon still
 	 * says: the RK817's input answers on its own interrupt, at once, where

@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include "usblink.h"
+#include "usbport.h"
 #include "usbpeer.h"
 
 /* What makes a development image (plastron's release build takes it out);
@@ -214,14 +215,42 @@ void usblink_for_transfer(void)
 {
 	g_asked = true;
 	g_want = false;
+	/* A port that is a host by default held for the computer first: usbrole
+	 * makes it a device, its 5 V off first, and the link is asked for once
+	 * the role says so (usbport.h); nothing on any other port */
+	usbport_hold(true);
 	if (plat_usb_peer() == USB_PEER_UNKNOWN) return;
 	plat_usb_link(1);
 }
 
 void usblink_after_transfer(db *dev)
 {
+	/* Held: the link off first, then the hold let go. usbrole makes the
+	 * port a host again, its 5 V on, once the gadget controller says no
+	 * computer's session is left, which the link off ends ("not attached"):
+	 * so never while the computer still has the gadget (usbport.h).
+	 * Developer Mode's link goes with the screen here. */
+	if (usbport_held()) {
+		plat_usb_link(0);
+		g_held = g_dev_answer = false;
+		usbport_hold(false);
+		return;
+	}
 	if (plat_usb_peer() == USB_PEER_UNKNOWN) return;
 	if (usblink_developer(dev) || g_dev_answer) return;
 	g_held = false;
 	plat_usb_link(0);
+}
+
+void usblink_port_start(void)
+{
+	if (!plat_usb_port()->host_default) return;
+	usbport_reset();
+	/* a link left bound (a crash; a development image's S40usbgadget binds
+	 * it at boot) is let go, so a computer's session from before ends and
+	 * usbrole makes the port a host again */
+	if (plat_usb_link(-1)) {
+		plat_usb_link(0);
+		fprintf(stderr, "usb: the port's link from before let go: a host again\n");
+	}
 }

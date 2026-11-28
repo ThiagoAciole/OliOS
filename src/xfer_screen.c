@@ -36,6 +36,7 @@
 #include "uisound.h"
 #include "usbdrive_screen.h"
 #include "usblink.h"
+#include "usbport.h"
 #include "xfer.h"
 #include "zyperdraw.h"
 #include "levels.h"
@@ -110,6 +111,7 @@ void hare_head(char *out, size_t n, bool cable, const char *name, const char *ad
 static struct {
 	const char *title;
 	char        first[128], second[128], pin[16];
+	const char *note;      /* the port's line about the cable, or NULL */
 } g_way;
 
 #define XS_WAY_H     352         /* the header's room, its gap under it included */
@@ -173,10 +175,14 @@ void xs_way_set(bool cable, bool phone, const char *name, const char *addr, cons
 /* The way in's rows: the step the link is on (Cable unplugged, Address or
  * Browser waiting, Wi-Fi not connected), or PIN waiting once a browser has
  * the page; the rule; the legend */
-int xs_way_rows(menu_row *out, const link_steps *s, bool cable, const char *legend)
+int xs_way_rows(menu_row *out, const link_steps *s, bool cable, const char *cable_note,
+                const char *legend)
 {
 	int n = 0;
 
+	/* which cable, where the port wants one kind (usbport.h): under the
+	 * loading bar while the cable waits (xs_load_header) */
+	g_way.note = s->step == LS_LINK && cable ? cable_note : NULL;
 	if (s->step == LS_LINK && cable)
 		out[n++] = (menu_row){ T(S_XFER_STEP_CABLE),
 		                       s->sub == 0 ? T(S_XFER_STEP_UNPLUGGED) : T(S_XFER_WAITING), true };
@@ -281,6 +287,18 @@ static void xs_load_header(app *a, const SDL_Rect *q)
 	else
 		ui_text_marquee(a->r, fl, say, q->x, ui_cap_y(fl, y + 160), q->w, plat_now_ms(), UI_TEXT);
 	ds_bar_in(a->r, &bar, fill, ui_col(t->track, 255), ui_col(t->accent_ink, 255));
+	/* under the bar, the port's line about the cable (DESIGN.md 11.35):
+	 * one short line in **meta** **text-soft**, its cap centre 286 down the
+	 * header, balanced over two lines only where a language's words do not
+	 * fit one */
+	if (g_way.note) {
+		char lines[2][LB_LINE];
+		int k = ui_balance_lines(fm, g_way.note, q->w, 2, lines), i;
+
+		for (i = 0; i < k; i++)
+			ui_text(a->r, fm, lines[i], cx, ui_cap_y(fm, y + 286 + i * 34), 0, UI_TEXT_SOFT);
+		ui_fit_drawn(g_way.note);
+	}
 }
 
 /* One frame of the loading view: the way in's panel, rows and all, with
@@ -2126,7 +2144,9 @@ void xfer_screen_way(app *a, int way)
 				                     g_xs.cable, XS_LEGEND);
 			else {
 				xs_way_set(g_xs.cable, g_xs.phone, name, g_xs.addr, g_xs.pin);
-				nrows = xs_way_rows(rows, &g_xs.steps, g_xs.cable || g_xs.phone, XS_LEGEND);
+				nrows = xs_way_rows(rows, &g_xs.steps, g_xs.cable || g_xs.phone,
+				                    g_xs.cable && plat_usb_port()->cable_hint
+				                    ? T(plat_usb_port()->cable_hint) : NULL, XS_LEGEND);
 				/* Over a cable the device can read, the loading bar until
 				 * the computer has its address and the bar its end */
 				if (g_xs.cable && g_xs.sensed

@@ -42,7 +42,10 @@ const char *const *xs_words(int which);
 void hare_head(char *out, size_t n, bool cable, const char *name, const char *addr,
                const char *pin);
 void xs_way_set(bool cable, bool phone, const char *name, const char *addr, const char *pin);
-int xs_way_rows(menu_row *out, const link_steps *s, bool cable, const char *legend);
+/* The way in's rows; `cable_note`, a line under the Cable row while it
+ * waits (the port's cable_hint, usbport.h), NULL for none */
+int xs_way_rows(menu_row *out, const link_steps *s, bool cable, const char *cable_note,
+                const char *legend);
 bool xs_way_hint(int h);
 void xs_way_draw(app *a, const menu_row *rows, int n);
 float xs_load_target(const link_steps *s, unsigned now);

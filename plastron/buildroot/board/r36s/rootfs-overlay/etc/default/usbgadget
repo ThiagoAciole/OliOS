@@ -1,0 +1,7 @@
+# The R36S's USB gadget (board/px2's S40usbgadget, which it shares): its name
+# for the computer, and its folder on the card, .userdata/r36s, where the
+# launcher keeps Developer Mode's "developer" file. Until test.4 it read the
+# Pixel 2's folder, which an R36S card does not have, and a Mac named the
+# R36S "GKD Pixel 2".
+PRODUCT="R36S"
+USERDATA=r36s

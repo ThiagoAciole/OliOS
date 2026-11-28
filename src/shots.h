@@ -122,6 +122,7 @@ extern const char *shot_steps_way;
 extern const char *shot_steps_addr;
 extern const char *shot_steps_state;
 extern bool shot_steps_noname;
+extern bool shot_steps_cable_note;
 extern const char *shot_wait;
 extern const char *shot_wait_msg;   /* NULL: library.scanning's */;
 extern int shot_osd_kind;
