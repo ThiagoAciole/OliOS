@@ -31,8 +31,14 @@ DIATOM_OVERRIDE_SRCDIR_RSYNC_EXCLUSIONS = --filter=:-_.gitignore --exclude=/.cla
 # finds the libraries with pkg-config, which in Buildroot's PATH answers for
 # this system's: SDL2, EGL and GLES on the Brick; SDL2, EGL, GLES, GBM and
 # libdrm on the Pixel 2.
+#
+# The ports take their keys from the launcher's own tables
+# (port/r36s.c: #include "../../src/device/r36s_input.h"), a path from
+# diatom/port in the repository. The copy here is diatom/ alone, so the
+# repository's diatom/port is on the include path (CC, which every compile
+# and link takes): "../../src/device/..." from there is the repository's.
 define DIATOM_BUILD_CMDS
-	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) PORT=$(DIATOM_PORT) CC="$(TARGET_CC)"
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) PORT=$(DIATOM_PORT) CC="$(TARGET_CC) -I/zyperos/diatom/port"
 endef
 
 # Nothing to install here: diatom runs from the card, beside ZyperOS, and the
