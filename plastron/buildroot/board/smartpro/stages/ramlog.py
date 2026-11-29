@@ -4,6 +4,7 @@ and for reading what the card brings back.
 
     ramlog.py map SYSTEM.MAP KERNEL.CONFIG KERNEL_ADDR > zy-ramlog-map.txt
     ramlog.py read zy-ramlog-map.txt zy-ram-N.bin
+    ramlog.py lanes zy-ram-N.bin
 
 map: where the kernel (4.9, no KASLR) keeps its log, as physical addresses
 for a kernel booted at KERNEL_ADDR (_text there, booti's own place for it):
@@ -15,7 +16,12 @@ read: the records of the 4.9 kernel's log buffer (struct printk_log: u64
 ts_nsec, u16 len, text_len, dict_len, u8 facility, flags and level; 4-byte
 aligned on arm64) from log_first_idx to log_next_idx, or every record that
 looks whole when the indexes don't; with the share of the buffer that still
-holds U-Boot's test pattern, 0x5a17c0de, which a kernel never wrote.
+holds one of U-Boot's test patterns, which a kernel never wrote.
+
+lanes: for zy-ram-2.bin and zy-ram-3.bin, the dumps of the two reset tests,
+what each byte of a word (the DRAM's byte lanes, 0 to 3) kept of the pattern
+in each quarter of the range (boot-marks.py --ramlog): the share of bytes
+kept whole, and of bits that went from 1 to 0 and from 0 to 1.
 """
 import re
 import struct
@@ -23,7 +29,8 @@ import sys
 
 SYMS = ("_text", "log_buf", "log_buf_len", "log_first_idx", "log_next_idx",
         "log_first_seq", "log_next_seq", "__log_buf")
-PATTERN = struct.pack("<I", 0x5A17C0DE)
+# boot-marks.py's patterns, a quarter of the range each
+PATTERNS = (0x00000000, 0xFFFFFFFF, 0x5A17C0DE, 0xA5E83F21)
 
 
 def cmd_map(system_map, config, kernel_addr):
@@ -100,12 +107,13 @@ def cmd_read(map_file, dump):
     nxt = struct.unpack_from("<I", data, off["log_next_idx"])[0]
     seq = struct.unpack_from("<QQ", data, off["log_first_seq"])
     nseq = struct.unpack_from("<Q", data, off["log_next_seq"])[0]
-    pat = sum(1 for i in range(0, len(buf) - 3, 4) if buf[i:i + 4] == PATTERN)
+    pats = {struct.pack("<I", p) for p in PATTERNS[1:]}
+    pat = sum(1 for i in range(0, len(buf) - 3, 4) if buf[i:i + 4] in pats)
     zero = sum(1 for i in range(0, len(buf) - 3, 4) if buf[i:i + 4] == b"\0\0\0\0")
     print(f"# {dump}: log_first_idx 0x{first:x}, log_next_idx 0x{nxt:x}, "
           f"first seq {seq[0]}, next seq {nseq}")
     print(f"# the buffer's words: {100 * pat * 4 // max(len(buf), 1)}% U-Boot's test "
-          f"pattern, {100 * zero * 4 // max(len(buf), 1)}% zero")
+          f"patterns, {100 * zero * 4 // max(len(buf), 1)}% zero")
     recs = records(buf, first, nxt) if first < len(buf) and nxt < len(buf) else None
     if not recs:
         print("# the indexes lead nowhere whole: every record that looks whole instead")
@@ -115,11 +123,34 @@ def cmd_read(map_file, dump):
               + text.decode("utf-8", "replace"))
 
 
+def cmd_lanes(dump):
+    data = open(dump, "rb").read()
+    quarter = len(data) // len(PATTERNS)
+    print(f"# {dump}: per quarter and byte lane, bytes kept whole, bits 1->0, bits 0->1")
+    for q, p in enumerate(PATTERNS):
+        part = data[q * quarter:(q + 1) * quarter]
+        want = struct.pack("<I", p)
+        row = []
+        for lane in range(4):
+            got = part[lane::4]
+            w = want[lane]
+            same = sum(1 for b in got if b == w)
+            fell = sum(bin(w & ~b & 0xFF).count("1") for b in got)
+            rose = sum(bin(b & ~w & 0xFF).count("1") for b in got)
+            ones = bin(w).count("1") * len(got) or 1
+            zeros = (8 - bin(w).count("1")) * len(got) or 1
+            row.append(f"lane {lane}: {100 * same / len(got):5.1f}% "
+                       f"{100 * fell / ones:5.1f}% {100 * rose / zeros:5.1f}%")
+        print(f"0x{p:08x}  " + "  ".join(row))
+
+
 def main():
     if sys.argv[1:2] == ["map"] and len(sys.argv) == 5:
         cmd_map(sys.argv[2], sys.argv[3], int(sys.argv[4], 16))
     elif sys.argv[1:2] == ["read"] and len(sys.argv) == 4:
         cmd_read(sys.argv[2], sys.argv[3])
+    elif sys.argv[1:2] == ["lanes"] and len(sys.argv) == 3:
+        cmd_lanes(sys.argv[2])
     else:
         sys.exit(__doc__)
 

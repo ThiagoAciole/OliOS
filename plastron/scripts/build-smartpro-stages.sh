@@ -21,9 +21,10 @@
 # OUT_DIR. What each mark means: boot-marks.py and stagemarks.c.
 #
 # --ramlog: the RAM-log card, for a kernel that stops before rdinit. Its
-# boot.scr also counts the starts, tests the watchdog's reset, arms it before
-# booti and writes the last start's kernel log from RAM back to the card
-# (boot-marks.py). The log's place comes from the System.map of make
+# boot.scr also counts the starts, tests what RAM keeps across the watchdog's
+# reset and U-Boot's, boots the kernel without the G2D's turn of the
+# framebuffer, arms the watchdog before booti and writes the last start's
+# kernel log from RAM back to the card (boot-marks.py). The log's place comes from the System.map of make
 # smartpro-kernel's build, which has to be the card's kernel: its Image is
 # checked against the card's a/Image byte for byte. zy-ramlog-map.txt on the
 # card says where in each zy-ram-N.bin the log is: ramlog.py read decodes it.

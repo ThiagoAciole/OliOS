@@ -25,17 +25,33 @@ With --ramlog, the start's own kernel log comes back to the card from RAM
 after a reset, for a kernel that stops before rdinit can write anything:
 BASE and SIZE are the physical range that holds the kernel's log buffer and
 its indexes (scripts/build-smartpro-stages.sh works them out from the
-kernel's System.map). zy-0-boots.txt counts the starts. The first start
-fills the range with 0x5a17c0de, writes zy-0-wdtest.txt and lets the SoC's
-watchdog reset the handheld 1 s later, which tests the reset and what RAM
-keeps across it; zy-0-nowdt.txt when no reset came in 5 s. Every later start
-writes the range as zy-ram-N.bin (N the start, in hex) before it loads
-anything, so zy-ram-2.bin is the test pattern and from 3 on each is the log
-of the start before. The kernel gets panic=5, its own watchdog driver is
-taken out of the device tree (it stops the watchdog at its probe), and the
-watchdog is armed at its longest, 16 s, right before booti: a kernel that
-stops anywhere before rdinit (which stops the watchdog first) resets the
-handheld. The seventh start powers it off (zy-0-off.txt).
+kernel's System.map). zy-0-boots.txt counts the starts, in hex. Every start
+but the first writes the range as zy-ram-N.bin (N the start) before it loads
+anything, so each one holds what RAM kept of the start before.
+
+The first two starts test what RAM keeps across a reset. On a Smart Pro the
+first RAM-log card got bytes 2 and 3 of every word back as 0xff after most
+resets and whole words after two, so each of these fills the range with four
+patterns, a quarter each (0x00000000, 0xffffffff, 0x5a17c0de, 0xa5e83f21;
+ramlog.py lanes reads them), and resets the handheld its own way: the first
+with the SoC's watchdog in 1 s (zy-0-wdtest.txt; zy-0-nowdt.txt when no reset
+came in 5 s), the second with U-Boot's reset command, its sysreset (PSCI's
+system reset through BL31, or the PMIC's) (zy-0-resettest.txt;
+zy-0-noreset.txt when it returned). So zy-ram-2.bin is the watchdog's reset,
+zy-ram-3.bin U-Boot's.
+
+From the third start on the kernel boots. It gets panic=5 and initcall_debug
+(each initcall's start and return in its log, so the last "calling" line
+names the one that never returned), its own watchdog driver is taken out of
+the device tree (it stops the watchdog at its probe), and so is the
+framebuffer's turn by the G2D (disp_rotation_used 0): with it, fb_init asks
+the G2D driver for a rotation before that driver's probe (the G2D comes
+later in the link order), and on the first card every start's log ended
+there, at "no boot_fb0". The watchdog is armed at its longest, 16 s, right
+before booti: a kernel that stops anywhere before rdinit (which stops the
+watchdog first) resets the handheld. The eighth start powers it off
+(zy-0-off.txt); when U-Boot's poweroff returns, as it did on the first card,
+it waits there for the power button instead of booting again.
 """
 import sys
 
@@ -97,6 +113,7 @@ MARKED_BOOTI = (
 
 
 WDT = "0x030090a0"  # the A133's watchdog (sun6i registers), smartpro.dtb's node
+DISP = "/soc@03000000/disp@06000000"  # smartpro.dtb's display engine
 
 
 def wdt_arm(indent, mode):
@@ -106,12 +123,22 @@ def wdt_arm(indent, mode):
             f"{t}mw.l 0x030090b0 0x14af\n")   # ctrl: key 0xa57, restart
 
 
+PATTERNS = ("0x00000000", "0xffffffff", "0x5a17c0de", "0xa5e83f21")
+
+
+def fill_patterns(indent, base, size):
+    """The range in four quarters, one pattern each (ramlog.py lanes)"""
+    quarter = int(size, 16) // len(PATTERNS)
+    return "".join(f"{indent}mw.l {hex(int(base, 16) + i * quarter)} {p} {hex(quarter // 4)}\n"
+                   for i, p in enumerate(PATTERNS))
+
+
 def ramlog_head(base, size):
-    words = hex(int(size, 16) // 4)
     return (
         "# The kernel log from RAM (boot-marks.py --ramlog): the starts counted,\n"
-        "# the first one a watchdog test, each later one writing what RAM holds\n"
-        "# where the last kernel kept its log, before anything is loaded\n"
+        "# the first two tests of what RAM keeps across a reset, each start but\n"
+        "# the first writing what RAM holds where the last kernel kept its log,\n"
+        "# before anything is loaded\n"
         "setenv zy_boot 0\n"
         "if load mmc 0:1 ${zy_mark} /zy-0-boots.txt; then\n"
         "\tenv import -t ${zy_mark} ${filesize} zy_boot\n"
@@ -119,19 +146,29 @@ def ramlog_head(base, size):
         "setexpr zy_boot ${zy_boot} + 1\n"
         "env export -t ${zy_mark} zy_boot\n"
         "fatwrite mmc 0:1 ${zy_mark} /zy-0-boots.txt ${filesize}\n"
+        'if test "${zy_boot}" != "1"; then\n'
+        f"\tfatwrite mmc 0:1 {base} /zy-ram-${{zy_boot}}.bin {size}\n"
+        "fi\n"
         'if test "${zy_boot}" = "1"; then\n'
-        f"\tmw.l {base} 0x5a17c0de {words}\n"
+        + fill_patterns("\t", base, size)
         + mark("\t", 0, "wdtest", "the watchdog resets the handheld in 1 s", "-")
         + wdt_arm("\t", "0x11")
         + "\tsleep 5\n"
         "\tmw.l 0x030090b8 0x0\n"
         + mark("\t", 0, "nowdt", "no reset from the watchdog in 5 s", "-")
-        + "else\n"
-        f"\tfatwrite mmc 0:1 {base} /zy-ram-${{zy_boot}}.bin {size}\n"
-        "fi\n"
-        "if itest ${zy_boot} -ge 7; then\n"
-        + mark("\t", 0, "off", "six starts done, the card powers the handheld off", "-")
+        + "fi\n"
+        'if test "${zy_boot}" = "2"; then\n'
+        + fill_patterns("\t", base, size)
+        + mark("\t", 0, "resettest", "U-Boot's reset command resets the handheld", "-")
+        + "\treset\n"
+        + mark("\t", 0, "noreset", "U-Boot's reset returned", "-")
+        + "fi\n"
+        "if itest ${zy_boot} -ge 8; then\n"
+        + mark("\t", 0, "off", "five kernel starts done, the card powers the handheld off", "-")
         + "\tpoweroff\n"
+        "\t# poweroff returned: stay here, the watchdog off, until the power button\n"
+        "\tmw.l 0x030090b8 0x0\n"
+        "\twhile itest 1 == 1; do sleep 60; done\n"
         "fi\n\n"
     )
 
@@ -160,13 +197,15 @@ def main():
     text = once(text, LOADS, MARKED_LOADS)
     booti = MARKED_BOOTI
     if ramlog:
-        # After the kernel line: panic=5 on it, the kernel's own watchdog
-        # driver out of the device tree, and the watchdog armed (16 s) last
+        # After the kernel line: panic=5 and initcall_debug on it, the
+        # kernel's own watchdog driver and the G2D's turn of the framebuffer
+        # out of the device tree, and the watchdog armed (16 s) last
         line = text[text.index(BOOTARGS):]
         line = line[:line.index("\n") + 1]
         text = once(text, line, line
-                    + '\tsetenv bootargs "${bootargs} panic=5"\n'
-                    + f"\tfdt set /soc@03000000/watchdog@{WDT[2:]} status disabled\n")
+                    + '\tsetenv bootargs "${bootargs} panic=5 initcall_debug"\n'
+                    + f"\tfdt set /soc@03000000/watchdog@{WDT[2:]} status disabled\n"
+                    + f'\tfdt set {DISP} disp_rotation_used "<0>"\n')
         booti = booti.replace(BOOTI, wdt_arm("\t", "0xb1") + BOOTI)
     text = once(text, BOOTI, booti)
     open(sys.argv[2], "w").write(text)
