@@ -19,7 +19,13 @@
  * watches the start for 5 minutes: each step of the Brick inittab it sees
  * gets a file of its own (zy-9 to zy-16) with the processes, the start's own
  * marks (/tmp/boot-times) and the end of the kernel log; zy-watch.txt has
- * every process it saw, and zy-dmesg.txt the whole log.
+ * every process it saw, and zy-dmesg.txt the whole log. zy-pads.txt has
+ * the controls as the system sees them: sppad's log (/tmp/sppad.log), the
+ * serial ports in /dev (ls -l /dev/ttyS*), the kernel's input devices
+ * (/proc/bus/input/devices), and every event of the Smart Pro Gamepad for
+ * PAD_LOG_S from when it appears, read beside the launcher (evdev lets many
+ * readers have a device; nothing here grabs it), so a tester's presses in
+ * the first minute say which buttons sppad sent.
  *
  * Once the system has the boot partition mounted read-only at /boot
  * (/etc/init.d/brick), a second mount read-write is refused, and the
@@ -44,9 +50,14 @@
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
+#ifndef STAGEMARKS_TEST
+#include <linux/input.h>
+#include <sys/ioctl.h>
+#endif
 
 #define ZDEV "/zydev"
 #define ZSYS "/zysys"
@@ -652,6 +663,157 @@ static void bclass(struct buf *b, const char *class, const char *const *files)
 		bprintf(b, "(no %s devices)\n", class);
 }
 
+/* The Smart Pro Gamepad's events (tools/sppad.c), from when it appears,
+ * PAD_LOG_S long and PAD_LINES lines at most */
+#define PAD_LOG_S 90
+#define PAD_LINES 3000
+#define PAD_NAME "Smart Pro Gamepad"
+static struct buf padlog;
+
+#ifndef STAGEMARKS_TEST
+static int pad_fd = -1, pad_lines, pad_done;
+static double pad_from;
+
+static int pad_find(double t)
+{
+	char path[300], name[128];
+	struct dirent *e;
+	DIR *dir = opendir(ZSYS "/class/input");
+
+	/* By its name in sysfs, so no other input device is opened (closing
+	 * one waits for an RCU grace period) */
+	while (dir && (e = readdir(dir))) {
+		int fd, clk = CLOCK_MONOTONIC;
+
+		if (strncmp(e->d_name, "event", 5) != 0)
+			continue;
+		snprintf(path, sizeof path, ZSYS "/class/input/%s/device/name", e->d_name);
+		if (!read_line(path, name, sizeof name))
+			continue;
+		name[strcspn(name, "\n")] = 0;
+		if (strcmp(name, PAD_NAME) != 0)
+			continue;
+		snprintf(path, sizeof path, ZDEV "/input/%s", e->d_name);
+		fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+		if (fd < 0) {
+			/* Its node not made yet: the next look */
+			if (errno == ENOENT)
+				break;
+			bprintf(&padlog, "%.3f %s is /dev/input/%s, not opened: %s\n", t, PAD_NAME, e->d_name,
+				strerror(errno));
+			pad_done = 1;
+			break;
+		}
+		if (ioctl(fd, EVIOCSCLOCKID, &clk) != 0)
+			bprintf(&padlog, "(its events on the realtime clock: %s)\n", strerror(errno));
+		bprintf(&padlog, "%.3f %s found as /dev/input/%s; its events for %d s (s, type, code, value):\n",
+			t, PAD_NAME, e->d_name, PAD_LOG_S);
+		pad_fd = fd;
+		pad_from = t;
+		break;
+	}
+	if (dir)
+		closedir(dir);
+	return pad_fd >= 0 || pad_done;
+}
+
+/* 1 when the log grew */
+static int pad_poll(double t)
+{
+	struct input_event ev[64];
+	ssize_t n;
+	int grew = 0, i;
+
+	if (pad_done || !t_init)
+		return 0;
+	if (pad_fd < 0) {
+		if (t >= WATCH_S - 10) {
+			bprintf(&padlog, "%.3f no %s among the input devices\n", t, PAD_NAME);
+			pad_done = 1;
+			return 1;
+		}
+		return pad_find(t);
+	}
+	while ((n = read(pad_fd, ev, sizeof ev)) > 0) {
+		for (i = 0; i < (int)(n / sizeof ev[0]); i++) {
+			if (ev[i].type == EV_SYN && ev[i].code != SYN_DROPPED)
+				continue;
+			if (pad_lines++ < PAD_LINES)
+				bprintf(&padlog, "%ld.%03ld %s 0x%03x %d\n", (long)ev[i].time.tv_sec,
+					(long)ev[i].time.tv_usec / 1000,
+					ev[i].type == EV_KEY ? "key" : ev[i].type == EV_ABS ? "abs" :
+					ev[i].type == EV_SYN ? "dropped" : "other", ev[i].code, ev[i].value);
+			grew = 1;
+		}
+	}
+	if (n < 0 && errno != EAGAIN) {
+		bprintf(&padlog, "%.3f the gamepad's events end: %s\n", t, strerror(errno));
+		grew = 1;
+		close(pad_fd);
+		pad_fd = -1;
+		pad_done = 1;
+	} else if (t - pad_from >= PAD_LOG_S) {
+		bprintf(&padlog, "%.3f the event log ends (%d events, %d logged)\n", t, pad_lines,
+			pad_lines < PAD_LINES ? pad_lines : PAD_LINES);
+		grew = 1;
+		close(pad_fd);
+		pad_fd = -1;
+		pad_done = 1;
+	}
+	return grew;
+}
+#else
+static int pad_poll(double t)
+{
+	(void)t;
+	return 0;
+}
+#endif
+
+/* ls -l /dev/ttyS*, as far as a diagnostic needs it */
+static void bttys(struct buf *b)
+{
+	char path[300];
+	struct dirent *e;
+	struct stat st;
+	DIR *dir = opendir(ZDEV);
+	int any = 0;
+
+	while (dir && (e = readdir(dir))) {
+		if (strncmp(e->d_name, "ttyS", 4) != 0)
+			continue;
+		snprintf(path, sizeof path, ZDEV "/%s", e->d_name);
+		if (lstat(path, &st) != 0)
+			continue;
+		any = 1;
+		bprintf(b, "%c%03o %u, %u /dev/%s\n", S_ISCHR(st.st_mode) ? 'c' : '?', st.st_mode & 0777,
+			major(st.st_rdev), minor(st.st_rdev), e->d_name);
+	}
+	if (dir)
+		closedir(dir);
+	if (!any)
+		bprintf(b, "(no /dev/ttyS*)\n");
+}
+
+static void bpads(struct buf *b, double t)
+{
+	bprintf(b, "The controls, boot %d of this card, written at %.3f s\n", boot_number, t);
+	bprintf(b, "\n--- ls -l /dev/ttyS* (sppad reads ttyS3, the right half, and ttyS4, the left) ---\n");
+	bttys(b);
+	bprintf(b, "\n--- /proc/bus/input/devices ---\n");
+	bfile(b, ZPROC "/bus/input/devices", 16384);
+	bprintf(b, "\n--- /tmp/sppad.log ---\n");
+	if (t_init)
+		bfile(b, SYSTMP "/sppad.log", 65536);
+	else
+		bprintf(b, "(init not yet running)\n");
+	bprintf(b, "\n--- the gamepad's events ---\n");
+	if (padlog.n)
+		bput(b, padlog.p, padlog.n);
+	else
+		bprintf(b, "(not found yet)\n");
+}
+
 static void bwatch(struct buf *b, double t)
 {
 	size_t i;
@@ -690,7 +852,7 @@ static void bwatch(struct buf *b, double t)
 
 /* Every file waiting, onto the card's boot partition, by whichever way is
  * safe now: 0 when written, -1 to try again later */
-static int write_all(const char *dir, const struct buf *w, const struct buf *d)
+static int write_all(const char *dir, const struct buf *w, const struct buf *d, const struct buf *p)
 {
 	size_t s;
 	int bad = 0;
@@ -706,18 +868,21 @@ static int write_all(const char *dir, const struct buf *w, const struct buf *d)
 		bad = 1;
 	if (d->n && write_file(dir, "zy-dmesg.txt", d->p, d->n) != 0)
 		bad = 1;
+	if (p->n && write_file(dir, "zy-pads.txt", p->p, p->n) != 0)
+		bad = 1;
 	return bad ? -1 : 0;
 }
 
 static int flush(double t, int with_dmesg)
 {
 	unsigned long flags = 0;
-	struct buf w = { 0 }, d = { 0 };
+	struct buf w = { 0 }, d = { 0 }, p = { 0 };
 	int ro = 0, i, ret = -1;
 
 	/* What the watch says, before any remount: the mounts it lists are
 	 * the system's own */
 	bwatch(&w, t);
+	bpads(&p, t);
 	if (with_dmesg) {
 		bprintf(&d, "The whole kernel log at %.3f s, boot %d of this card\n\n", t, boot_number);
 		bdmesg(&d, 0);
@@ -727,7 +892,7 @@ static int flush(double t, int with_dmesg)
 		if (!is_card(SYSBOOT))
 			goto out;
 		if (!ro) {
-			ret = write_all(SYSBOOT, &w, &d);
+			ret = write_all(SYSBOOT, &w, &d, &p);
 			goto out;
 		}
 		if (mount("none", SYSBOOT, NULL, MS_REMOUNT | flags, NULL) != 0) {
@@ -735,7 +900,7 @@ static int flush(double t, int with_dmesg)
 				bprintf(&errors, "%.3f remount read-write: %s\n", t, strerror(errno));
 			goto out;
 		}
-		ret = write_all(SYSBOOT, &w, &d);
+		ret = write_all(SYSBOOT, &w, &d, &p);
 		for (i = 0; i < 50; i++) {
 			if (mount("none", SYSBOOT, NULL, MS_REMOUNT | MS_RDONLY | flags, NULL) == 0)
 				break;
@@ -749,13 +914,14 @@ static int flush(double t, int with_dmesg)
 		 * mounts the partition now */
 		if (own_mount() != 0)
 			goto out;
-		ret = write_all(ZBOOT, &w, &d);
+		ret = write_all(ZBOOT, &w, &d, &p);
 		umount(ZBOOT);
 	}
 	sync();
 out:
 	free(w.p);
 	free(d.p);
+	free(p.p);
 	return ret;
 }
 
@@ -771,6 +937,8 @@ static void watch(void)
 
 		t = uptime();
 		if (scan(t))
+			changed = 1;
+		if (pad_poll(t))
 			changed = 1;
 		pending = 0;
 		for (s = 0; s < NSTAGES; s++)
