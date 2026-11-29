@@ -57,6 +57,9 @@ import sys
 
 
 def mark(indent, n, name, stage, size, more=""):
+    # U-Boot's hush takes an apostrophe for a quote even between double
+    # quotes: the script's lines up to the next one would be the text
+    assert "'" not in stage, stage
     t = indent
     return (
         f'{t}setenv zy_stage "{n}: {stage}"\n'
@@ -159,9 +162,9 @@ def ramlog_head(base, size):
         + "fi\n"
         'if test "${zy_boot}" = "2"; then\n'
         + fill_patterns("\t", base, size)
-        + mark("\t", 0, "resettest", "U-Boot's reset command resets the handheld", "-")
+        + mark("\t", 0, "resettest", "the reset command of U-Boot resets the handheld", "-")
         + "\treset\n"
-        + mark("\t", 0, "noreset", "U-Boot's reset returned", "-")
+        + mark("\t", 0, "noreset", "the reset command of U-Boot returned", "-")
         + "fi\n"
         "if itest ${zy_boot} -ge 8; then\n"
         + mark("\t", 0, "off", "five kernel starts done, the card powers the handheld off", "-")
