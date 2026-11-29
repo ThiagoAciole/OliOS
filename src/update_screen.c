@@ -459,7 +459,7 @@ static void update_screen_body(app *a)
 			remember_place(a);
 			book_keep(true);
 			plat_request_reboot();
-			plat_backlight(false);
+			plat_backlight(false, "update restart");
 			a->running = false;
 			return;
 		case SUA_BACK:

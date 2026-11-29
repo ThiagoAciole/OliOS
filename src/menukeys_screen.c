@@ -38,26 +38,11 @@ static mk_table g_mk;
 static app *g_app;
 static bool g_cap, g_locked, g_tour;
 static int g_caught = -1;
-static unsigned g_unlocks, g_tour_locks;
+static unsigned g_unlocks, g_tour_locks, g_tour_shots;
 
-/* src/hotkeys.h's keys as the handheld's buttons, in its order */
-static const in_button KEY_IN[HK_KEYS] = {
-	IN_ACCEPT, IN_BACK, IN_X, IN_Y, IN_L1, IN_R1, IN_L2, IN_R2, IN_START
-};
-
-int mk_key_of(in_button b)
-{
-	int k;
-
-	for (k = 0; k < HK_KEYS; k++)
-		if (KEY_IN[k] == b) return k;
-	return -1;
-}
-
-in_button mk_in_of(int key)
-{
-	return key >= 0 && key < HK_KEYS ? KEY_IN[key] : IN_NONE;
-}
+/* src/hotkeys.h's keys as the handheld's buttons, its one table */
+int mk_key_of(in_button b) { return hk_key_of(b); }
+in_button mk_in_of(int key) { return hk_button(key); }
 
 const mk_table *mk_now(void) { return &g_mk; }
 
@@ -84,6 +69,8 @@ unsigned mk_unlocks(void) { return g_unlocks; }
 void mk_tour(bool on) { g_tour = on; }
 
 unsigned mk_tour_locks(void) { return g_tour_locks; }
+
+unsigned mk_tour_shots(void) { return g_tour_shots; }
 
 /* ---- the screenshot -------------------------------------------------------- */
 
@@ -299,7 +286,7 @@ static bool lock_run(app *a, bool game)
 		/* Auto Off as on MP4's lock: no button, so the lock is not in its way */
 		if (idle_due(a)) {
 			plat_backlight_dim(false);
-			plat_backlight(true);
+			plat_backlight(true, "shelf lock auto off");
 			idle = true;
 			if (!game) power_off(a);
 			break;
@@ -311,7 +298,7 @@ static bool lock_run(app *a, bool game)
 		awake = mp4lock_awake(&l);
 		if (!awake) {
 			/* Dark: nothing drawn */
-			if (!dark) { plat_backlight(false); dark = true; }
+			if (!dark) { plat_backlight(false, "shelf lock dark"); dark = true; }
 			panel_was = false;
 			osd_due = UINT32_MAX;
 			SDL_Delay(30);
@@ -330,13 +317,13 @@ static bool lock_run(app *a, bool game)
 			plat_present();
 			drawn_k = (int)(mp4lock_progress(&l) * 100);
 			/* Lit after the frame, at the lowest rung, as MP4's lock */
-			if (dark) { plat_backlight_dim(true); plat_backlight(true); dark = false; }
+			if (dark) { plat_backlight_dim(true); plat_backlight(true, "shelf lock wake"); dark = false; }
 		}
 		panel_was = lit;
 		SDL_Delay(8);
 	}
 	plat_backlight_dim(false);
-	plat_backlight(true);
+	plat_backlight(true, "shelf unlock");
 	fprintf(stderr, "lock: unlocked\n");
 	plat_input_flush();
 	memset(&a->in, 0, sizeof a->in);
@@ -405,6 +392,8 @@ static void run(in_state *st, in_button b)
 	act = mk_act_on(&g_mk, mk_key_of(b));
 	if (act == MK_SHOT) {
 		shoot();
+		/* and for the tutorial, MENU pressed with it (mk_tour_shots) */
+		if (g_tour) g_tour_shots++;
 	} else if (act == MK_LOCK && g_tour) {
 		/* the tutorial's: its lesson locks a stand-in, never the handheld */
 		g_tour_locks++;
@@ -414,6 +403,23 @@ static void run(in_state *st, in_button b)
 	}
 }
 
+/* The one Screenshot, once (mk_merge_shot): Every Game's Screenshot of
+ * before, SELECT and a key, made MENU's where it can be. A system's or a
+ * game's own were the same action, which hk_load now passes over. */
+#define MK_MERGED_KEY "menukeys.shot_merged"
+
+static void merge_shot(void)
+{
+	char hk[256] = "", why[200];
+	mk_table t = g_mk;
+
+	if (db_get_int(db_dev(), MK_MERGED_KEY, 0)) return;
+	db_get_str(db_lib(), "hotkeys", hk, sizeof hk, "");
+	if (mk_merge_shot(&t, hk_stored_shot(hk), why, sizeof why)) mk_put(&t);
+	if (why[0]) fprintf(stderr, "menukeys: %s\n", why);
+	db_set_int(db_dev(), MK_MERGED_KEY, 1);
+}
+
 void mk_init(app *a)
 {
 	char s[96] = "";
@@ -421,5 +427,6 @@ void mk_init(app *a)
 	g_app = a;
 	db_get_str(db_dev(), MK_DB_KEY, s, sizeof s, "");
 	if (!mk_load(s, &g_mk)) fprintf(stderr, "menukeys: '%s' not read, ZyperOS's own\n", s);
+	merge_shot();
 	plat_set_menu_keys(take, run);
 }

@@ -78,6 +78,13 @@ typedef struct {
     bool grid_live, grid_gliding, grid_held;
     /* A menu is over the home (the caller's, each frame) */
     bool covered;
+    /* MP4 has something to play, so the foot offers SELECT (the caller's,
+     * each frame). With nothing on the card SELECT only plays deny
+     * (mp4_open), and a key the foot names must do what it says: a card
+     * with its Music folder misplaced showed "SELECT MP4" on the home and
+     * SELECT did nothing (2026-11-28, on the Pixel 2 test of 1.1.1-rc.3).
+     * The empty home's foot already followed this (eh_state.music). */
+    bool mp4;
 } home;
 
 /* The approved 640px previews use these sizes on the 1024px logical canvas. */

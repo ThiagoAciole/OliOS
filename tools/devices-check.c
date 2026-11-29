@@ -123,17 +123,22 @@ static void brick(void)
 	ck(p->screen_colors, "brick: Screen Colors, on its display's own gamma table");
 	ck(p->mute_switch, "brick: its side mute switch");
 	{
-		/* Its core options: some, and none of the Pixel 2's rumble until a
-		 * tester has felt its motor (src/device/brick_coreopts.c) */
+		/* Its core options: some, and the Pixel 2's rumble, as its motor
+		 * runs (src/device/brick_coreopts.c): both N64 cores' Rumble Pak
+		 * and PrBoom's rumble */
 		const dev_default *d = p->coreopts;
-		bool any = false, rumble = false;
+		bool any = false;
+		int rumble = 0;
 
 		for (; d && d->key; d++) {
 			any = true;
-			if (strstr(d->key, "rumble") || strstr(d->key, "pak1")) rumble = true;
+			if ((strstr(d->key, "pak1") && !strcmp(d->value, "rumble")) ||
+			    (strstr(d->key, "prboom-rumble") && !strcmp(d->value, "enabled")))
+				rumble++;
 		}
-		ck(any && !rumble, "brick: its own core options, no rumble in them");
+		ck(any && rumble == 3, "brick: its own core options, the N64's Rumble Pak and Doom's rumble in them");
 	}
+	ck(p->rumble, "brick: a motor games run (PH3, felt by two testers)");
 	ck(menu && !strcmp(menu->label, "MENU") && menu->icon == DEV_ICON_NONE,
 	   "brick: MENU is the word (no vendor mark as an icon)");
 	ck(label_is(p, IN_BRIGHTDN, "F1") && label_is(p, IN_BRIGHTUP, "F2"),
@@ -249,21 +254,6 @@ static void answers(void)
 		   plat_battery_lights() == p->chords.battery_chord, what);
 	}
 	plat_profile_select("desktop");
-}
-
-/* Developer Mode's unlock: L2 and R2 held together, as taps where they are
- * taps (the Pixel 2, whose in_state never sees them held) and as buttons
- * where they are buttons; never one alone, never the other kind */
-static void unlock(void)
-{
-	const dev_chords *px = &device_profile_pixel2.chords, *br = &device_profile_brick.chords;
-
-	ck(dev_l2r2_held(px, true, true, false, false), "pixel2: both taps held unlock");
-	ck(!dev_l2r2_held(px, true, false, false, false), "pixel2: one tap alone does not");
-	ck(!dev_l2r2_held(px, false, false, true, true), "pixel2: the buttons' own state is not its");
-	ck(dev_l2r2_held(br, false, false, true, true), "brick: both buttons held unlock");
-	ck(!dev_l2r2_held(br, false, false, true, false), "brick: one button alone does not");
-	ck(!dev_l2r2_held(br, true, true, false, false), "brick: taps it has none of do not");
 }
 
 /* The tutorial's handheld: each device's own beside its lessons, whatever
@@ -654,7 +644,6 @@ int main(void)
 	r36s();
 	desktop();
 	answers();
-	unlock();
 	tutorial();
 	places();
 	system_has();

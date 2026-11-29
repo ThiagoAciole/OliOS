@@ -47,7 +47,7 @@ typedef struct {
 	unsigned    tick_ms;          /* how often it looks */
 	unsigned    sync_ms;          /* from the emergency sync to the restart */
 	const char *sysrq;            /* /proc/sysrq-trigger */
-	void      (*backlight)(bool on);
+	void      (*backlight)(bool on, const char *why);
 	unsigned    stall_ms;         /* the test hook's stop (0: WDOG_STALL_S) */
 } wdog_cfg;
 
@@ -59,7 +59,7 @@ int wdog_judge(unsigned now, unsigned fed, bool held, const wdog_cfg *c);
 
 /* The thread, with these times (NULL: the device's, WDOG_DARK_MS,
  * WDOG_REBOOT_MS, /proc/sysrq-trigger, and plat_backlight given here) */
-bool wdog_start(const wdog_cfg *c, void (*backlight)(bool on));
+bool wdog_start(const wdog_cfg *c, void (*backlight)(bool on, const char *why));
 void wdog_stop(void);
 
 /* The main loop came round. A store; and the test hook: SIGUSR2 to the

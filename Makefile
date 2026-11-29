@@ -846,7 +846,7 @@ build-native/pkkeys-check: tools/pkkeys-check.c tools/pkkeys.c tools/pkkeys.h sr
 	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g -Isrc -Idiatom/src -Idiatom/include \
 	      -o $@ tools/pkkeys-check.c tools/pkkeys.c tools/pkhot.c diatom/src/chord.c tools/pkkbd.c \
 	      tools/pkshot.c tools/pkvpad.c src/p8draw.c src/dmodefit.c src/audioout.c src/rumble.c src/db.c \
-	      tools/pkfeel.c src/uisound.c src/atomic.c $(I18N_SRC) -lsqlite3 -lz -lm
+	      tools/pkfeel.c src/uisound.c src/atomic.c src/menukeys.c src/hotkeys.c $(I18N_SRC) -lsqlite3 -lz -lm
 
 # Which theme is on: MENU > Appearance's three settings, Auto's seven to seven
 # by the handheld's clock and the minute it may be late by, and the file the
@@ -1022,8 +1022,9 @@ check-pmhelper:
 	@python3 -I tools/pminstall-run.py
 
 # The libraries PortMaster's ports and their runtimes load from the system
-# (plastron's board/zyperos/ports-libs.txt) asked for in the image of each
-# device that runs ports, and plastron's release check of a built root
+# (plastron's board/zyperos/ports-libs.txt), and the commands their scripts
+# run from it (ports-cmds.txt), asked for in the image of each device that
+# runs ports, and plastron's release check of a built root
 # (scripts/ports-libs.sh) over made-up roots. No image is built.
 check-portlibs:
 	@sh tools/portlibs-check.sh
@@ -1064,6 +1065,12 @@ check-launch-start:
 # over Wi-Fi, read off the launcher's own shots
 check-xferway:
 	@sh tools/xferway-check.sh
+
+# File Transfer's steps and their hint, each step that can stall, over the
+# cable and over Wi-Fi, drawn whole by the launcher's own shots: drawn as
+# Flash Drive's page they read a note's mark as a key and crashed
+check-xferhint:
+	@sh tools/xferhint-check.sh
 
 # The Pixel 2's crash report (plastron's /usr/sbin/crashlog): what pstore kept
 # of a panic or a reset, and the launcher's own crash, said once, onto the
@@ -1558,6 +1565,17 @@ build-native/mdns-check: tools/mdns-check.c src/mdns.c src/mdns.h FORCE
 	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g $(MEDIA_SAN) \
 	      -o $@ tools/mdns-check.c src/mdns.c
 
+# A computer from the gadget controller's state alone (src/udcpeer.h), the
+# R36S's plat_usb_peer (RK_PEER_FROM_UDC): a Mac enumerating, asleep and
+# unplugged, a charger's reset never a computer, each change said.
+check-udcpeer: build-native/udcpeer-check
+	@./build-native/udcpeer-check
+
+build-native/udcpeer-check: tools/udcpeer-check.c src/udcpeer.c src/udcpeer.h src/usbpeer.h FORCE
+	@mkdir -p build-native
+	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g $(MEDIA_SAN) \
+	      -o $@ tools/udcpeer-check.c src/udcpeer.c
+
 # File Transfer's link steps (src/linksteps.h): the cable, the address and
 # the browser, each hint at its time, a replug, Wi-Fi, and the device's
 # /proc/net/arp and UDC state as they read.
@@ -1696,6 +1714,29 @@ build-native/linebreak-check: tools/linebreak-check.c src/linebreak.c src/linebr
 	@mkdir -p build-native
 	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g \
 	      -o $@ tools/linebreak-check.c src/linebreak.c
+
+# The input model (src/inmodel.h, src/inengine.h, DESIGN.md 11.9 "One input
+# model"), for every device profile through its own codes and sticks: the
+# buttons' one table, each profile's, every code, MENU's chords, the hotkeys'
+# two capture screens, both sticks, and the tutorial: every lesson with every
+# code, stick direction and chord, exactly the right ones passing, every
+# wrong one named as the handheld prints it, and the glyph lit for a press
+# the button the answer saw. Built with -Werror, so a button a switch leaves
+# out does not build. No SDL.
+check-inmodel: build-native/inmodel-check
+	@./build-native/inmodel-check
+
+build-native/inmodel-check: tools/inmodel-check.c src/inengine.c src/inengine.h src/inmodel.h src/inbutton.h \
+                            src/device/devinput.h src/device/profile.h src/stickpad.c src/tour.c src/tour.h \
+                            src/menukeys.c src/hotkeys.c tools/pkkeys.c tools/pkkeys.h \
+                            $(wildcard src/device/*_input.h) $(I18N_SRC) FORCE
+	@mkdir -p build-native
+	$(CC) -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -D_GNU_SOURCE -O1 -g -Isrc \
+	      -DZYPEROS_PROFILE=device_profile_desktop -DZYPEROS_PROFILES_ALL \
+	      -o $@ tools/inmodel-check.c src/inengine.c src/stickpad.c src/tour.c src/powerhold.c src/zyperrig.c \
+	      src/config.c src/db.c src/atomic.c src/menukeys.c src/hotkeys.c src/profile.c src/thermal.c \
+	      src/ds/button.c src/canvas.c tools/pkkeys.c src/audioout.c src/rumble.c \
+	      $(I18N_SRC) $(DEVICE_PROFILES) $(DEVICE_BUILDS) -lsqlite3 -lm
 
 # The tutorial's steps (DESIGN.md 11.10): what each launcher button is to it
 # and which glyph part the hand lights, every step in order and what each
@@ -2112,6 +2153,14 @@ build-native/hotkeys-check: tools/hotkeys-check.c src/hotkeys.c src/hotkeys.h sr
 	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g \
 	      -o $@ tools/hotkeys-check.c src/hotkeys.c src/hkstore.c src/menukeys.c src/db.c src/atomic.c -lsqlite3
 
+# The Brick's rumble motor (diatom/port/brick_motor.h): its duty cycle, holds,
+# quiet wishes and buzzes, on a clock moved by hand
+.PHONY: check-brickmotor
+check-brickmotor:
+	@mkdir -p build-native
+	@$(CC) -std=gnu11 -Wall -Wextra -Werror -O1 -g -o build-native/brickmotor-check tools/brickmotor-check.c
+	@./build-native/brickmotor-check
+
 # Rumble's levels, the share a game is sent, and what is kept for a game, a
 # system and MENU (src/rumble.h)
 check-rumble: build-native/rumble-check
@@ -2249,12 +2298,25 @@ build-native/sshlink-check: tools/sshlink-check.c src/sshlink.c src/sshlink.h sr
 check-usblink: build-native/usblink-check
 	@./build-native/usblink-check
 
-build-native/usblink-check: tools/usblink-check.c src/usblink.c src/usblink.h src/usbpeer.h src/db.c src/atomic.c FORCE
+build-native/usblink-check: tools/usblink-check.c src/usblink.c src/usblink.h src/usbpeer.h src/usbport.c src/usbport.h src/udcpeer.c src/udcpeer.h src/db.c src/atomic.c FORCE
 	@mkdir -p build-native
 	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g \
 	      -DDEV_SCRIPT='"$(CURDIR)/build-native/usblink-check-S50dropbear"' \
 	      -DUSBLINK_CHECK_SCRIPT='"$(CURDIR)/build-native/usblink-check-S50dropbear"' \
-	      -o $@ tools/usblink-check.c src/usblink.c src/db.c src/atomic.c -lsqlite3
+	      -o $@ tools/usblink-check.c src/usblink.c src/usbport.c src/udcpeer.c src/db.c src/atomic.c -lsqlite3
+
+# A port that is a USB host by default, held for a computer by File Transfer
+# (src/usbport.h): the launcher's code and usbrole's rule together, usbrole's
+# loop and the kernel's role switch played by the check (tools/usbhold-check.c)
+check-usbhold: build-native/usbhold-check
+	@./build-native/usbhold-check
+
+build-native/usbhold-check: tools/usbhold-check.c src/usblink.c src/usblink.h src/usbpeer.h src/usbport.c src/usbport.h src/udcpeer.c src/udcpeer.h plastron/buildroot/package/usbrole/src/rule.c plastron/buildroot/package/usbrole/src/rule.h FORCE
+	@mkdir -p build-native
+	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g \
+	      -DDEV_SCRIPT='"$(CURDIR)/build-native/usbhold-check-no-dropbear"' \
+	      -o $@ tools/usbhold-check.c src/usblink.c src/usbport.c src/udcpeer.c \
+	      plastron/buildroot/package/usbrole/src/rule.c
 
 # The device profiles (src/device/profile.h): each one whole, today's answers
 # for the Pixel 2, the Brick and the host's desktop, and the choice of one by
@@ -2337,7 +2399,7 @@ check-device-compile:
 	echo "  diatom: port/r36s.c (port/pixel2.c with the R36S's keys)"; \
 	$(CC) $$F $$D $$(pkg-config --cflags sdl2 egl glesv2 gbm libdrm) diatom/port/r36s.c; \
 	echo "  portkeys: tools/portkeys.c, the Pixel 2's keys, bar and motor over a port, whole"; \
-	$(CC) $$F -Isrc -Idiatom/src -Idiatom/include tools/portkeys.c tools/pkkeys.c tools/pkfeel.c \
+	$(CC) $$F -Isrc -Idiatom/src -Idiatom/include tools/portkeys.c tools/pkkeys.c tools/pkfeel.c src/menukeys.c src/hotkeys.c \
 		tools/pkshutter.c src/pcm_out.c; \
 	echo "  launcher: every src/*.c and src/ds/*.c as a device builds them (mk/cross.mk, no ZYPEROS_DESK),"; \
 	echo "    a call to an undeclared function an error, as plastron's GCC makes it"; \
@@ -2598,7 +2660,7 @@ build-native/rahash-check: tools/rahash-check.c $(RAHASH_SRC) src/rahashjob.c sr
 	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g $(LZMA_CFLAGS) \
 	      -o $@ tools/rahash-check.c $(RAHASH_SRC) -lz $(LZMA_LIBS) -lpthread
 
-.PHONY: check-noticeq check-badges check-badge-shots check-radl check-dlq check-dl-recent check-dl-look check-cheatsdl check-cheats check-rasubmit check-lowbatt check-battempty check-powerhold check-homesys check-collect check-shotname check-heat check-charging
+.PHONY: check-noticeq check-badges check-badge-shots check-radl check-dlq check-dl-recent check-dl-look check-dl-empty check-cheatsdl check-cheats check-rasubmit check-lowbatt check-battempty check-powerhold check-homesys check-collect check-shotname check-heat check-charging
 
 # The pop-ups over a game, one after another (src/noticeq.h)
 check-noticeq: build-native/noticeq-check
@@ -2737,6 +2799,15 @@ check-dl-look:
 		$(MAKE) --no-print-directory native || exit 1; \
 	fi
 	@python3 tools/dl-look-check.py
+
+# MENU > Downloads on an empty card, one game and PICO-8 carts alone
+# (src/dl_screen.c, src/dlcount.c), on the real launcher: the page gets its
+# count in a bounded time and an empty card says No games yet, not Counting
+check-dl-empty:
+	@if pkg-config --exists sdl2 SDL2_image SDL2_ttf 2>/dev/null; then \
+		$(MAKE) --no-print-directory native || exit 1; \
+	fi
+	@python3 tools/dl-empty-check.py
 
 # The cheats download (src/cheatsdl.h): a zip made in the check, read, matched,
 # written and counted, with no network
@@ -3101,6 +3172,16 @@ build-native/logpack-check: tools/logpack-check.c src/logpack.c src/logpack.h FO
 # held two seconds the one way out.
 check-mp4lock: build-native/mp4lock-check
 	@./build-native/mp4lock-check
+
+# MP4's seek held (src/seekstep.h): a song crossed in several seconds and
+# never faster than a share of it a second, a long book as fast as before.
+check-seekstep: build-native/seekstep-check
+	@./build-native/seekstep-check
+
+build-native/seekstep-check: tools/seekstep-check.c src/seekstep.c src/seekstep.h src/keyrepeat.h FORCE
+	@mkdir -p build-native
+	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g \
+	      -o $@ tools/seekstep-check.c src/seekstep.c
 
 # MP4's Player Looks' motion (src/mp4look.h): bars up at once and down on
 # follow's tau at any frame rate, caps held for peak-hold and down with

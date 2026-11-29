@@ -4,7 +4,8 @@
 
 port/osdbar.c, osdbar.h, themefile.c, themefile.h, design.h, panelgamma.c,
 panelgamma.h and panelgamma_sunxi.h, src/p2share.h (the shared file of the
-NES player 2 feature) and src/eqdsp.h (the equalizer's five bands), are
+NES player 2 feature), src/eqdsp.h (the equalizer's five bands) and
+port/xrunburst.h (underruns counted into one line a burst), are
 ZyperOS's src/ files of the same names, which is
 where they are changed: the launcher, the Pixel 2's and the Brick's ports and
 portkeys draw the volume bar and read the theme from the same code, and the
@@ -33,7 +34,7 @@ COPIES = (
     ("port", "osdbar.c"), ("port", "osdbar.h"), ("port", "themefile.c"),
     ("port", "themefile.h"), ("port", "design.h"), ("port", "panelgamma.c"),
     ("port", "panelgamma.h"), ("port", "panelgamma_sunxi.h"), ("src", "p2share.h"),
-    ("src", "eqdsp.h"), ("port", "boost.h"),
+    ("src", "eqdsp.h"), ("port", "boost.h"), ("port", "xrunburst.h"),
 )
 
 if not SRC.is_dir():

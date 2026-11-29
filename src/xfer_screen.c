@@ -36,6 +36,7 @@
 #include "uisound.h"
 #include "usbdrive_screen.h"
 #include "usblink.h"
+#include "usbport.h"
 #include "xfer.h"
 #include "zyperdraw.h"
 #include "levels.h"
@@ -110,6 +111,7 @@ void hare_head(char *out, size_t n, bool cable, const char *name, const char *ad
 static struct {
 	const char *title;
 	char        first[128], second[128], pin[16];
+	const char *note;      /* the port's line about the cable, or NULL */
 } g_way;
 
 #define XS_WAY_H     352         /* the header's room, its gap under it included */
@@ -173,10 +175,14 @@ void xs_way_set(bool cable, bool phone, const char *name, const char *addr, cons
 /* The way in's rows: the step the link is on (Cable unplugged, Address or
  * Browser waiting, Wi-Fi not connected), or PIN waiting once a browser has
  * the page; the rule; the legend */
-int xs_way_rows(menu_row *out, const link_steps *s, bool cable, const char *legend)
+int xs_way_rows(menu_row *out, const link_steps *s, bool cable, const char *cable_note,
+                const char *legend)
 {
 	int n = 0;
 
+	/* which cable, where the port wants one kind (usbport.h): under the
+	 * loading bar while the cable waits (xs_load_header) */
+	g_way.note = s->step == LS_LINK && cable ? cable_note : NULL;
 	if (s->step == LS_LINK && cable)
 		out[n++] = (menu_row){ T(S_XFER_STEP_CABLE),
 		                       s->sub == 0 ? T(S_XFER_STEP_UNPLUGGED) : T(S_XFER_WAITING), true };
@@ -281,6 +287,18 @@ static void xs_load_header(app *a, const SDL_Rect *q)
 	else
 		ui_text_marquee(a->r, fl, say, q->x, ui_cap_y(fl, y + 160), q->w, plat_now_ms(), UI_TEXT);
 	ds_bar_in(a->r, &bar, fill, ui_col(t->track, 255), ui_col(t->accent_ink, 255));
+	/* under the bar, the port's line about the cable (DESIGN.md 11.35):
+	 * one short line in **meta** **text-soft**, its cap centre 286 down the
+	 * header, balanced over two lines only where a language's words do not
+	 * fit one */
+	if (g_way.note) {
+		char lines[2][LB_LINE];
+		int k = ui_balance_lines(fm, g_way.note, q->w, 2, lines), i;
+
+		for (i = 0; i < k; i++)
+			ui_text(a->r, fm, lines[i], cx, ui_cap_y(fm, y + 286 + i * 34), 0, UI_TEXT_SOFT);
+		ui_fit_drawn(g_way.note);
+	}
 }
 
 /* One frame of the loading view: the way in's panel, rows and all, with
@@ -875,6 +893,22 @@ void move_page(app *a, const char *heading, const menu_row *rows, int n, mm_pose
 void xs_page_show(app *a, const char *heading, const menu_row *rows, int n)
 {
 	panel_show(a, PANEL_MOVE, heading, rows, n, -1, 0, 0u, NULL, false, 0, NULL);
+}
+
+/* The steps are a menu of their own, as before the news became Flash
+ * Drive's page: their last row is the legend, a note, and the page's foot
+ * takes its last row's value for a key's name. From 2026-11-13 the steps
+ * went through the page too, MENU_NOTE_MARK ((const char *)1) was read as a
+ * key, and the launcher stopped with SIGSEGV at 0x1 as soon as a step
+ * stalled long enough for its hint (my R36S, 1.1.1-r36s-test.3, 2026-11-28;
+ * make check-xferhint). */
+void xs_view_draw(app *a, int view, const char *head, const menu_row *rows, int n,
+                  float load_k)
+{
+	if (view == XS_VIEW_IN) xs_way_draw(a, rows, n);
+	else if (view == XS_VIEW_LOAD) xs_load_draw(a, rows, n, load_k);
+	else if (view == XS_VIEW_STEPS) menu_draw(a, head, rows, n, -1, menu_std_width(a), MENU_ZYPEROS);
+	else xs_page_show(a, head, rows, n);
 }
 
 /* One frame of it, for the shot harness, the tiles as the caller set them
@@ -1664,7 +1698,7 @@ void xs_tick(app *a)
 		remember_place(a);
 		book_keep(true);
 		plat_request_reboot();
-		plat_backlight(false);
+		plat_backlight(false, "file transfer restart");
 		a->running = false;
 		return;
 	}
@@ -2018,7 +2052,8 @@ void xfer_screen_way(app *a, int way)
 	int        nrows, lv;
 	/* which view is up: the way in, the cable's loading bar, the steps, the
 	 * news, the hotspot's */
-	enum { WAY_IN, WAY_LOAD, WAY_STEPS, WAY_NEWS, WAY_HOT } view;
+	enum { WAY_IN = XS_VIEW_IN, WAY_LOAD = XS_VIEW_LOAD, WAY_STEPS = XS_VIEW_STEPS,
+	       WAY_NEWS = XS_VIEW_NEWS, WAY_HOT = XS_VIEW_HOT } view;
 	unsigned   cover_at = 0, cover_next = 0;   /* the embedded covers, below */
 	int        cover_left = -1, cover_albums = -1;
 	unsigned long long cover_moved = 0;
@@ -2109,7 +2144,9 @@ void xfer_screen_way(app *a, int way)
 				                     g_xs.cable, XS_LEGEND);
 			else {
 				xs_way_set(g_xs.cable, g_xs.phone, name, g_xs.addr, g_xs.pin);
-				nrows = xs_way_rows(rows, &g_xs.steps, g_xs.cable || g_xs.phone, XS_LEGEND);
+				nrows = xs_way_rows(rows, &g_xs.steps, g_xs.cable || g_xs.phone,
+				                    g_xs.cable && plat_usb_port()->cable_hint
+				                    ? T(plat_usb_port()->cable_hint) : NULL, XS_LEGEND);
 				/* Over a cable the device can read, the loading bar until
 				 * the computer has its address and the bar its end */
 				if (g_xs.cable && g_xs.sensed
@@ -2148,9 +2185,9 @@ void xfer_screen_way(app *a, int way)
 			light = pace_screen_step(&scr, plat_now_ms(), a->auto_off, on_charger(),
 			                         mp4c_playing(), press, xs_moving(), g_xs.st.clients, &spent);
 			if (light != was) {
-				if (was == PACE_OFF) plat_backlight(true);
+				if (was == PACE_OFF) plat_backlight(true, "file transfer wake");
 				if (was == PACE_DIM) plat_backlight_dim(false);
-				if (light == PACE_OFF) { snap_off(); plat_backlight(false); }
+				if (light == PACE_OFF) { snap_off(); plat_backlight(false, "file transfer dark"); }
 				if (light == PACE_DIM) plat_backlight_dim(true);
 				fprintf(stderr, "xfer: screen %s\n", light == PACE_OFF ? "off, nothing moving"
 				        : light == PACE_DIM ? "dimmed, files moving" : "lit");
@@ -2245,9 +2282,7 @@ void xfer_screen_way(app *a, int way)
 			draw_shelf(a);
 			ui_scrim_k(a->r, 0, k);
 			if (view == WAY_HOT) hot_show(a, g_xs.name, g_xs.pin, g_xs.hs == HOTSPOT_STARTING, now_line, legend);
-			else if (view == WAY_IN) xs_way_draw(a, rows, nrows);
-			else if (view == WAY_LOAD) xs_load_draw(a, rows, nrows, g_xs.load_k);
-			else xs_page_show(a, head, rows, nrows);
+			else xs_view_draw(a, view, head, rows, nrows, g_xs.load_k);
 			plat_draw_osd(a->r);
 			drawn_at = plat_now_ms();
 			plat_present();
@@ -2271,7 +2306,7 @@ void xfer_screen_way(app *a, int way)
 		 * transfer moves POLL_BUDGET per pass. */
 		ui_frame_rest(4);
 	}
-	if (scr.light == PACE_OFF) plat_backlight(true);
+	if (scr.light == PACE_OFF) plat_backlight(true, "file transfer end");
 	if (scr.light == PACE_DIM) plat_backlight_dim(false);
 	ram_idle_set(false);
 	panel_close(a, lv, false);

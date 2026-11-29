@@ -80,10 +80,20 @@ void usblink_hold(bool on);
 void usblink_skip_ask(void);
 
 /* After USB File Transfer closes: off again unless Developer Mode or a
- * Developer (SSH) answer keeps it. */
+ * Developer (SSH) answer keeps it. On a port that is a host by default
+ * (usbport.h), held for the screen: the link off first, then the hold let
+ * go, whatever Developer Mode says (its link lives only while File Transfer
+ * holds the port). */
 void usblink_after_transfer(db *dev);
 
-/* Before USB File Transfer opens from MENU: the link on for this plug. */
+/* Before USB File Transfer opens from MENU: the link on for this plug. On a
+ * port that is a host by default, held first, the link asked for once the
+ * role reads "device" (usbport_hold). */
 void usblink_for_transfer(void);
+
+/* Once, as the launcher starts: on a port that is a host by default, what a
+ * launcher before this one left (a crash) dropped, its hold and its link, so
+ * the port is a host again (usbport_reset). Nothing on another port. */
+void usblink_port_start(void);
 
 #endif

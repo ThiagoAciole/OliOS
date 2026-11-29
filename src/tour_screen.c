@@ -171,7 +171,7 @@ void tour_run(app *a, bool first)
 	 * and the lock's, and how long SELECT and START open the lock. The
 	 * lock's chord is the tutorial's while it runs: its lesson locks a
 	 * stand-in on the stage, never the handheld (mk_tour). */
-	unsigned locks = mk_tour_locks();
+	unsigned locks = mk_tour_locks(), shots = mk_tour_shots();
 	{
 		const mk_table *m = mk_now();
 		char shot[16], lock[16];
@@ -213,10 +213,15 @@ void tour_run(app *a, bool first)
 		 * answer their own. */
 		levels_keys(&a->in, BOOST_HIDE);
 		/* MENU and its button during that poll: the lock lesson's press
-		 * (and nothing in any other step), the launcher's lock left out */
+		 * (and nothing in any other step), the launcher's lock left out;
+		 * the screenshot, taken, Settings' MENU (and nothing elsewhere) */
 		if (mk_tour_locks() != locks) {
 			locks = mk_tour_locks();
 			tour_sound(tour_press(&t, TK_LOCK, now));
+		}
+		if (mk_tour_shots() != shots) {
+			shots = mk_tour_shots();
+			tour_sound(tour_press(&t, TK_SHOT, now));
 		}
 		/* SELECT and START held together: the unlock lesson's hold */
 		tour_sound(tour_hold(&t, a->in.down[IN_SELECT], a->in.down[IN_START], now));
@@ -254,16 +259,9 @@ void tour_run(app *a, bool first)
 			}
 		}
 		for (i = 0; i < n; i++) tour_sound(snd[i]);
-		{
-			/* The Pixel 2's L2 and R2 come only as taps on release:
-			 * held, the handheld has the platform's word for them */
-			bool held[IN_COUNT];
-
-			memcpy(held, a->in.down, sizeof held);
-			held[IN_L2] = held[IN_L2] || plat_tap_held(IN_L2);
-			held[IN_R2] = held[IN_R2] || plat_tap_held(IN_R2);
-			tour_hands(&t, held, plat_menu_held(), now);
-		}
+		/* The glyphs light from what the hand holds, the same engine's
+		 * as the presses the answers read (src/inengine.h) */
+		tour_hands(&t, a->in.held, now);
 		tour_tick(&t, now);
 		/* Each step as it comes on, for the checks that press through it
 		 * (check-menukeys) */

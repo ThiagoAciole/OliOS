@@ -17,6 +17,12 @@
  * Discord). Now a slow chunk is covered by the half second already decoded,
  * and the writer, which only copies, is never late.
  *
+ * That covers the decoder, not the writer: the output holds no more than its
+ * mix gives (MP4D_LATENCY_US in pcm.h), and a writer kept off the CPU past
+ * that is an underrun with the ring full. On the Pixel 2's USB DAC the mix
+ * gave 43 ms (rc.3); now it gives the 200 asked, and the writer runs at a
+ * real-time priority (pcm.c).
+ *
  * Pure C and pthreads, no ALSA, so tools/ahead-check.c runs it on a
  * computer, against a stand-in for the output. */
 

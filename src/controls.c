@@ -230,11 +230,12 @@ void ctl_set_hotkeys(const hk_table *t)
  * game's own Hotkeys page (hotkeys_for). */
 static int hotkey_rows(menu_row *out, bool states, bool select_note)
 {
-	static const str_id SAID[HK_ACTS] = {
+	static const str_id SAID[] = {
 		S_CONTROLS_QUICK_SAVE, S_CONTROLS_QUICK_LOAD, S_CONTROLS_FASTER, S_CONTROLS_SLOWER,
-		S_HOTKEYS_SHOT, S_HOTKEYS_SHADER, S_HOTKEYS_DISPLAY, S_HOTKEYS_RESET, S_GAMEMENU_QUIT,
+		S_HOTKEYS_SHADER, S_HOTKEYS_DISPLAY, S_HOTKEYS_RESET, S_GAMEMENU_QUIT,
 		S_HOTKEYS_FFWD
 	};
+	_Static_assert(sizeof SAID / sizeof SAID[0] == HK_ACTS, "a name for every hotkey");
 	static char keys[HK_ACTS][24];
 	int n = 0, j;
 
@@ -264,7 +265,7 @@ static int mp4(menu_row *out)
 	 * These are the player's own buttons, the ones a shelf does not have. */
 	out[n++] = (menu_row){ "A",     T(S_CONTROLS_PLAY_PAUSE), false };
 	out[n++] = (menu_row){ "L1/R1", T(S_CONTROLS_TRACK), false };
-	/* Ten seconds a tap and further held - see seek_step in main.c. Said as
+	/* Ten seconds a tap and further held - see src/seekstep.h. Said as
 	 * what it does, since the numbers do not fit in a value. */
 	out[n++] = (menu_row){ T(S_CONTROLS_KEY_LEFT_RIGHT), T(S_CONTROLS_SEEK), false };
 	/* "Mode" rather than "Mode, on Now Playing": you press it on Now Playing,

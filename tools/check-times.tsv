@@ -61,6 +61,7 @@ check-devmode	0.4
 check-diatom	568.7
 check-discord-release	0.2
 check-displayback	0.5
+check-dl-empty	7.5
 check-dl-look	6.1
 check-dl-recent	13.9
 check-dlq	6.4
@@ -210,6 +211,7 @@ check-screencard	0.5
 check-screenfx	0.9
 check-search	0.2
 check-seed-version	0.8
+check-seekstep	0.2
 check-sgbmode	0.3
 check-sgdb	1.1
 check-shaderdemo	2.1

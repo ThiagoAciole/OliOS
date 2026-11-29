@@ -16,12 +16,21 @@
  * and a producer that writes that control to turn the speaker on is exactly
  * the bug that ownership exists to forbid. */
 
+/* What MP4 asks the output to hold, in microseconds: long enough that a busy
+ * frame in a running game, or the launcher drawing a tape, does not starve
+ * it; short enough that a volume step is heard soon. A dmix gives no client
+ * more than its own buffer_size (alsa-lib's pcm_direct.c), so the Pixel 2's
+ * USB mix in plastron's asound.conf is sized to hold all of it, which
+ * tools/usbmix-check.c checks. */
+#define MP4D_LATENCY_US 200000
+
 bool pcm_open(const char *device);   /* "default", or a bluealsa PCM name */
 void pcm_close(void);
 
 /* Into the half second decoded ahead (ahead.h), waiting while it is full; a
  * writer thread of its own takes it to the output, recovering from an
- * underrun on the way and saying each on stderr. False once the output has
+ * underrun on the way and saying each burst of them on stderr in one line
+ * (src/xrunburst.h). False once the output has
  * failed with an error that would not recover. */
 bool pcm_write(const int16_t *frames, int n);
 

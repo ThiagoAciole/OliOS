@@ -120,7 +120,8 @@ static void *hands_run(void *arg)
 
 			if (write(2, text, n) < 0 || write(2, "\n", 1) < 0) { /* the kernel's log has it */ }
 		} else if (g_cfg.backlight) {
-			g_cfg.backlight(kind == HAND_LIGHT);
+			g_cfg.backlight(kind == HAND_LIGHT, kind == HAND_LIGHT ? "watchdog, the loop back"
+			                                                       : "watchdog, a stuck loop");
 		}
 	}
 	return NULL;
@@ -209,7 +210,7 @@ static void on_usr2(int sig)
 	g_stall = 1;
 }
 
-bool wdog_start(const wdog_cfg *c, void (*backlight)(bool on))
+bool wdog_start(const wdog_cfg *c, void (*backlight)(bool on, const char *why))
 {
 	struct sigaction sa;
 

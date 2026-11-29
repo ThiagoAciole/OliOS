@@ -3,9 +3,12 @@
 #include "pcm.h"
 #include "ahead.h"
 #include "../monoclock.h"
+#include "../xrunburst.h"
 
 #include <alsa/asoundlib.h>
 #include <errno.h>
+#include <pthread.h>
+#include <sched.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -33,8 +36,13 @@ static long     g_written;           /* frames written since the last open or pr
  * writer thread so the player never calls into ALSA beside its write. */
 static volatile long g_delay, g_delay_at;
 static char     g_werr[128];         /* the writer's failure, for pcm_write to say */
-static long     g_underruns;         /* the output ran dry, since the start */
-static long     g_underrun_said_at, g_underrun_said;
+/* The output ran dry: counted into bursts, one line on stderr each
+ * (src/xrunburst.h), by the writer thread, or at a close by whoever holds
+ * it. The least decoded ahead during a burst says which side was late: a
+ * ring still full is the writer or the output, an empty one the decoder. */
+static xrun_burst g_xrun;
+static long     g_xrun_ahead;        /* the least in the ring during the open burst */
+static char     g_sink[32];          /* the output's name, as opened */
 
 void pcm_note(const char *fmt, ...)
 {
@@ -80,6 +88,67 @@ long pcm_in_write_ms(void)
 
 static long write_out(const int16_t *frames, int n);
 
+/* What the output took of the MP4D_LATENCY_US asked, noted with every open
+ * and said on stderr when it changes. A dmix holds no more than its own
+ * buffer_size, which is how the Pixel 2's USB mix of 2048 frames kept MP4 to
+ * 43 ms of the 200 it asked for (rc.3). */
+static void said_size(const char *device)
+{
+	static char said[96];
+	snd_pcm_uframes_t size = 0, period = 0;
+	char line[96];
+
+	if (snd_pcm_get_params(g_pcm, &size, &period) < 0) size = period = 0;
+	snprintf(line, sizeof line, "%s holds %lu frames (%lu ms) in %lu-frame periods",
+	         device, (unsigned long)size, (unsigned long)(size / 48),
+	         (unsigned long)period);
+	pcm_note("open %s: ok, %lu frames in %lu-frame periods", device,
+	         (unsigned long)size, (unsigned long)period);
+	if (strcmp(line, said)) fprintf(stderr, "mp4d: %s\n", line);
+	snprintf(said, sizeof said, "%s", line);
+}
+
+/* The open burst of underruns said if it is over, or with `all` whether or
+ * not it is, for a close */
+static void xrun_flush(bool all)
+{
+	char line[128];
+	bool any = all ? xrun_say(&g_xrun, line, sizeof line)
+	               : xrun_due(&g_xrun, now_ms(), line, sizeof line);
+
+	if (any)
+		fprintf(stderr, "mp4d: %s, at least %ld frames decoded ahead\n", line,
+		        g_xrun_ahead);
+}
+
+/* The writer thread at a real-time priority, asked once, from the thread
+ * itself. It only copies a period from the ring into ALSA and then waits in
+ * the write, so it keeps nothing else off the CPU for long; what it gains is
+ * running the moment its period is due, ahead of the launcher's drawing and
+ * the decoder. In rc.3's log Diatom's idle SDL device, at the ordinary
+ * priority beside them on the same USB mix, ran dry 200 times in one sitting.
+ * Refused (not root), it says so and goes on at the ordinary one. */
+#define WRITER_PRIORITY 10
+
+static void writer_priority(void)
+{
+	static bool asked;
+	struct sched_param sp;
+	int r;
+
+	if (asked) return;
+	asked = true;
+	memset(&sp, 0, sizeof sp);
+	sp.sched_priority = WRITER_PRIORITY;
+	r = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+	if (r)
+		fprintf(stderr, "mp4d: the sound writer stays at the ordinary priority: %s\n",
+		        strerror(r));
+	else
+		fprintf(stderr, "mp4d: the sound writer at real-time priority %d\n",
+		        WRITER_PRIORITY);
+}
+
 bool pcm_open(const char *device)
 {
 	bool ok;
@@ -92,6 +161,7 @@ bool pcm_open(const char *device)
 		return false;
 	}
 	ahead_hold();
+	snprintf(g_sink, sizeof g_sink, "%s", device);
 	r = snd_pcm_open(&g_pcm, device, SND_PCM_STREAM_PLAYBACK, 0);
 	g_last = r < 0 ? r : 0;
 	if (r < 0) {
@@ -103,10 +173,11 @@ bool pcm_open(const char *device)
 	}
 	/* soft_resample 0: the decoder already delivers 48 kHz, and asking ALSA
 	 * to resample again would be the awrate path this exists to avoid.
-	 * 200 ms of latency: long enough that a busy frame in a running game does
-	 * not starve it, short enough that pause and seek feel immediate. */
+	 * MP4D_LATENCY_US of latency (pcm.h); pause and seek drop what is
+	 * queued, so they stay immediate. */
 	r = snd_pcm_set_params(g_pcm, SND_PCM_FORMAT_S16_LE,
-	                       SND_PCM_ACCESS_RW_INTERLEAVED, 2, 48000, 0, 200000);
+	                       SND_PCM_ACCESS_RW_INTERLEAVED, 2, 48000, 0,
+	                       MP4D_LATENCY_US);
 	/* Except a headset that is not running at 48 kHz, where ALSA has to
 	 * resample or nothing plays. A headset picks the rate when IT starts the
 	 * connection: the OpenFit came back at 44.1 kHz on reconnecting by itself
@@ -128,7 +199,7 @@ bool pcm_open(const char *device)
 		if (r >= 0)
 			r = snd_pcm_set_params(g_pcm, SND_PCM_FORMAT_S16_LE,
 			                       SND_PCM_ACCESS_RW_INTERLEAVED, 2, 48000, 1,
-			                       200000);
+			                       MP4D_LATENCY_US);
 		else
 			g_pcm = NULL;
 		if (r >= 0)
@@ -144,7 +215,7 @@ bool pcm_open(const char *device)
 		ahead_release();
 		return false;
 	}
-	pcm_note("open %s: ok", device);
+	said_size(device);
 	g_written = 0;
 	g_delay = 0;
 	ok = g_pcm != NULL;
@@ -156,6 +227,7 @@ void pcm_close(void)
 {
 	if (!g_pcm) return;
 	ahead_hold();
+	xrun_flush(true);
 	pcm_note("close");
 	snd_pcm_close(g_pcm);
 	g_pcm = NULL;
@@ -163,19 +235,17 @@ void pcm_close(void)
 	ahead_release();
 }
 
-/* An underrun, said on stderr as it happens, but at most once a second with
- * how many there were since: a run of them is one line a second, not fifty */
+/* An underrun, counted into the open burst, which is said once it is over
+ * (xrun_flush); a burst it does not belong to is said first */
 static void underrun(void)
 {
-	long t = now_ms();
+	char line[128];
+	long ahead = ahead_frames();
 
-	g_underruns++;
-	if (g_underrun_said_at && t - g_underrun_said_at < 1000) return;
-	fprintf(stderr, "mp4d: underrun: the output ran dry (%ld since the start, %ld in the last %ld ms), "
-	        "%ld frames decoded ahead\n", g_underruns, g_underruns - g_underrun_said,
-	        g_underrun_said_at ? t - g_underrun_said_at : 0L, ahead_frames());
-	g_underrun_said_at = t;
-	g_underrun_said = g_underruns;
+	if (xrun_hit(&g_xrun, g_sink, now_ms(), line, sizeof line))
+		fprintf(stderr, "mp4d: %s, at least %ld frames decoded ahead\n", line,
+		        g_xrun_ahead);
+	if (g_xrun.n == 1 || ahead < g_xrun_ahead) g_xrun_ahead = ahead;
 }
 
 /* The writer thread's output (ahead.h): every frame written, recovering from
@@ -184,7 +254,9 @@ static long write_out(const int16_t *frames, int n)
 {
 	snd_pcm_sframes_t d = 0;
 	const int all = n;
+	int failed = 0;
 
+	writer_priority();
 	while (g_pcm && n > 0) {
 		long t0 = now_ms(), took;
 		long w;
@@ -211,6 +283,14 @@ static long write_out(const int16_t *frames, int n)
 				snprintf(g_werr, sizeof g_werr, "write: %s", snd_strerror((int)w));
 				return -1;
 			}
+			/* An output that fails at once every time it is recovered
+			 * would keep a real-time thread spinning: past a few, a
+			 * period's rest between tries */
+			if (++failed > 4) {
+				struct timespec rest = { 0, 10 * 1000000L };
+
+				nanosleep(&rest, NULL);
+			}
 			continue;
 		}
 		frames += w * 2;
@@ -218,6 +298,7 @@ static long write_out(const int16_t *frames, int n)
 		g_written += w;
 	}
 	if (!g_pcm) return -1;
+	xrun_flush(false);
 	if (snd_pcm_delay(g_pcm, &d) < 0 || d < 0) d = 0;
 	g_delay = d;
 	g_delay_at = now_ms();

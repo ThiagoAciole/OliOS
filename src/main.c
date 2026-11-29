@@ -2424,9 +2424,14 @@ static bool es_art_has(const char *dir, const char *file, const char *stem, es_k
 	return es_media(roms, slash + 1, file, stem, kind, true, p, sizeof p);
 }
 
+/* A PICO-8 cart is a cover too (src/cartlabel.h): the shelf draws its
+ * label, so Box Art fetches nothing over it and MENU > Downloads does not
+ * count it as missing (1.1.1-rc.1: "PICO-8 uses its own game carts for
+ * boxart"). Cover and Video still fetches one for a game, which then comes
+ * first, as for an ES cover. */
 bool es_art_cover(const char *dir, const char *file, const char *stem)
 {
-	return es_art_has(dir, file, stem, ES_COVER);
+	return cart_label_file(file) || es_art_has(dir, file, stem, ES_COVER);
 }
 
 bool es_art_video(const char *dir, const char *file, const char *stem)
@@ -7596,6 +7601,10 @@ int main(int argc, char *argv[])
 		else if (!strcmp(argv[i], "--hotspot-in")) shot_hot_in = 1;
 		/* --hare-addr ADDR: the way in's address (a long one, for the fit) */
 		else if (!strcmp(argv[i], "--hare-addr") && i + 1 < argc) shot_steps_addr = argv[++i];
+		/* --hare-cable-note: the way in over the cable with the line about
+		 * which cable, as on a port that is a host until File Transfer
+		 * (usbport.h, cable_hint) */
+		else if (!strcmp(argv[i], "--hare-cable-note")) shot_steps_cable_note = true;
 		else if (!strcmp(argv[i], "--hare-steps") && i + 2 < argc) {
 			shot_steps_way = argv[++i];
 			shot_steps_state = argv[++i];
@@ -8131,6 +8140,9 @@ int main(int argc, char *argv[])
 		/* Developer Mode's file for plastron's S40usbgadget, the same way */
 		if (!shot_path) usblink_sync(db_dev(), P_USERDATA);
 		if (!shot_path) usblink_release_dev(devmode_unlocked(db_dev()));
+		/* A port that is a host by default a host again, whatever a launcher
+		 * before this one (a crash) left held for a computer (usblink.h) */
+		if (!shot_path) usblink_port_start();
 	}
 	/* Local time is the card's chosen zone, in this process, from here on,
 	 * and Diatom's with each game (resident.c's RUN). The system itself stays
@@ -8855,7 +8867,7 @@ int main(int argc, char *argv[])
 			                         on_charger(), mp4c_playing())) {
 			case CHARGE_GO_DARK:
 				saver_stop(&a, "the screen went dark on the cable");
-				snap_off(); plat_backlight(false); continue;
+				snap_off(); plat_backlight(false, "charger dark"); continue;
 			case CHARGE_DARK:
 				/* Dark on the cable, and still moving files behind it */
 				/* Developer Mode on a release image holds its link and its
@@ -8871,7 +8883,7 @@ int main(int argc, char *argv[])
 				else SDL_Delay(100);
 				continue;
 			case CHARGE_WAKE:
-				plat_backlight(true);
+				plat_backlight(true, "charger wake");
 				plat_input_flush();
 				memset(&a.in, 0, sizeof a.in);
 				redraw_now();
@@ -9040,7 +9052,7 @@ int main(int argc, char *argv[])
 	/* A launcher stopped while the shelf sat still leaves nothing slow
 	 * behind for whatever runs next, and nothing dark. */
 	ram_idle_set(false);
-	if (dark.dark) plat_backlight(true);
+	if (dark.dark) plat_backlight(true, "launcher stop");
 	/* A File Transfer behind the shelf ends with the launcher */
 	xs_end();
 

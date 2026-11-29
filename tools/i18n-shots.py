@@ -281,6 +281,8 @@ EXTRA = {
     "about-1": ("demo", "PS1", ["--about", "1"]),
     "about-2": ("demo", "PS1", ["--about", "2"]),
     "about-3": ("demo", "PS1", ["--about", "3"]),
+    "about-4": ("demo", "PS1", ["--about", "4"]),
+    "about-5": ("demo", "PS1", ["--about", "5"]),
     "controls-0": ("demo", "PS1", ["--controls", "0"]),
     "controls-1": ("demo", "PS1", ["--controls", "1"]),
     "controls-2": ("demo", "PS1", ["--controls", "2"]),
@@ -435,6 +437,23 @@ EXTRA = {
     "tour-bright": ("demo", "PS1", ["--tour", "bright", "2000"]),
     "tour-power": ("demo", "PS1", ["--tour", "power", "1800"]),
     "tour-finish": ("demo", "PS1", ["--tour", "finish", "500"]),
+    # Every step's wrong press, Zyper's answer in his bubble beside him: clear
+    # of the step's title, line and note in every language (the note yields
+    # where the answer's bubble would meet it), the longest names chosen
+    "tour-welcome-wrong": ("demo", "PS1", ["--tour", "welcome", "3000", "--tour-wrong", "b", "420"]),
+    "tour-move-wrong": ("demo", "PS1", ["--tour", "move", "3000", "--tour-wrong", "the right stick", "420"]),
+    "tour-a-wrong": ("demo", "PS1", ["--tour", "a", "3000", "--tour-wrong", "b", "420"]),
+    "tour-b-wrong": ("demo", "PS1", ["--tour", "b", "3000", "--tour-wrong", "a", "420"]),
+    "tour-x-wrong": ("demo", "PS1", ["--tour", "x", "3000", "--tour-wrong", "the right stick", "420"]),
+    "tour-y-wrong": ("demo", "PS1", ["--tour", "y", "3000", "--tour-wrong", "a", "420"]),
+    "tour-menu-wrong": ("demo", "PS1", ["--tour", "menu", "3000", "--tour-wrong", "a", "420"]),
+    "tour-select-wrong": ("demo", "PS1", ["--tour", "select", "3000", "--tour-wrong", "l2", "420"]),
+    "tour-bright-wrong": ("demo", "PS1", ["--tour", "bright", "3000", "--tour-wrong", "volume", "420"]),
+    "tour-power-wrong": ("demo", "PS1", ["--tour", "power", "3000", "--tour-wrong", "a", "420"]),
+    "tour-theme-wrong": ("demo", "PS1", ["--tour", "theme", "3000", "--tour-wrong", "b", "420"]),
+    "tour-home-wrong": ("demo", "PS1", ["--tour", "home", "3000", "--tour-wrong", "b", "420"]),
+    "tour-sounds-wrong": ("demo", "PS1", ["--tour", "sounds", "3000", "--tour-wrong", "b", "420"]),
+    "tour-music-wrong": ("demo", "PS1", ["--tour", "music", "3000", "--tour-wrong", "b", "420", "--tour-music"]),
     "lowbatt": ("demo", "PS1", ["--lowbatt", "1500"]),
     "lowbatt-charging": ("demo", "PS1", ["--lowbatt", "1500", "charging"]),
     "charging-hold": ("demo", "PS1", ["--charging", "4000", "hold"]),
@@ -550,6 +569,7 @@ EXTRA = {
     "downloads-on-names": ("demo", "PS1", ["--downloads", "25"]),
     "downloads-covers-complete": ("demo", "PS1", ["--downloads", "26"]),
     "downloads-no-accounts": ("demo", "PS1", ["--downloads", "27"]),
+    "downloads-no-games": ("demo", "PS1", ["--downloads", "28"]),
     # A game's Cover and Video (DESIGN.md 11.34) in every state, a tile of
     # each kind and region focused, Delete's question and the message of a
     # download that did not come; and the details row's other value
@@ -666,6 +686,10 @@ for _way, _states in (("usb", ("unplugged", "taking", "opening", "nocomputer", "
     EXTRA.setdefault("steps-%s-nobrowser-noname" % _way, ("demo", "PS1", ["--hare-steps", _way, "nobrowser", "noname"]))
     # the way in with a long address, for the fit (DESIGN.md 11.35)
     EXTRA.setdefault("steps-%s-longaddr" % _way, ("demo", "PS1", ["--hare-steps", _way, "browser", "--hare-addr", "192.168.100.200"]))
+# the line about which cable under the cable's loading bar, on a port that is
+# a host until File Transfer holds it (src/usbport.h, cable_hint)
+EXTRA.setdefault("steps-usb-cable-note", ("demo", "PS1", ["--hare-cable-note", "--hare-steps", "usb", "taking"]))
+EXTRA.setdefault("steps-usb-cable-note-unplugged", ("demo", "PS1", ["--hare-cable-note", "--hare-steps", "usb", "unplugged"]))
 # the hotspot once someone came in: the news, network and PIN in the heading
 EXTRA.setdefault("hotspot-in", ("demo", "PS1", ["--hotspot", "ZyperOS-7A2B", "q7mx-3kpa", "1 signed in", "Tobu Tobu Girl.gb", "--hotspot-in"]))
 # What did you plug in? (DESIGN.md 11.36): each row focused, and the
@@ -1653,7 +1677,7 @@ for _name, _flags in (
 # Fast Forward and its speed under it (src/hotkeys.h): as they come, None and
 # 2x; set, SELECT+Y and Max, both in the accent-ink, in MENU > System's and a
 # game's; and its capture screen
-EXTRA.setdefault("hotkeys-ffwd", ("demo", "PS1", ["--hotkeys", "9"]))
+EXTRA.setdefault("hotkeys-ffwd", ("demo", "PS1", ["--hotkeys", "8"]))
 EXTRA.setdefault("hotkeys-ff-speed", ("demo", "PS1", ["--hotkeys", "120"]))
 EXTRA.setdefault("hotkeys-ff-set", ("demo", "PS1", ["--hotkeys", "120"]))
 SHOT_LIB["hotkeys-ff-set"] = {"hotkeys": "1;ffwd:y,ffspeed:max"}

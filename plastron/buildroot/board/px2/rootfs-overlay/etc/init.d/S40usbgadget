@@ -19,15 +19,26 @@
 # Bound only in Developer Mode (below): otherwise USB charges only until
 # ZyperOS's question says otherwise.
 GADGET=/sys/kernel/config/usb_gadget/px2
+# The device's own name for the computer and its folder on the card, where
+# another board shares this script (its /etc/default/usbgadget): the Pixel
+# 2's without that file
+PRODUCT="GKD Pixel 2"
+USERDATA=pixel2
+[ -r /etc/default/usbgadget ] && . /etc/default/usbgadget
 
 case "$1" in
 start)
 	# The port's role switch starts out as host. Make it a device, so the
 	# gadget actually connects (only ever this way: going host while the
 	# Mac supplies VBUS is what ROCKNIX's script warns can fry a board).
-	for role in /sys/class/usb_role/*/role; do
-		[ -w "$role" ] && echo device > "$role"
-	done
+	# Not where the board's usbrole defaults hold the port a host for good
+	# (ROLE=host): the role is usbrole's there, and File Transfer asks it
+	# for a device.
+	if ! grep -qx 'ROLE=host' /etc/default/usbrole 2>/dev/null; then
+		for role in /sys/class/usb_role/*/role; do
+			[ -w "$role" ] && echo device > "$role"
+		done
+	fi
 	for _ in 1 2 3 4 5 6 7 8 9 10; do
 		[ -n "$(ls /sys/class/udc 2>/dev/null)" ] && break
 		sleep 0.1
@@ -44,7 +55,7 @@ start)
 	echo 0x0201 > bcdDevice
 	mkdir -p strings/0x409
 	echo "ZyperOS" > strings/0x409/manufacturer
-	echo "GKD Pixel 2" > strings/0x409/product
+	echo "$PRODUCT" > strings/0x409/product
 	mkdir -p functions/ncm.usb0
 	echo 02:70:78:32:00:01 > functions/ncm.usb0/dev_addr
 	echo 02:70:78:32:00:02 > functions/ncm.usb0/host_addr
@@ -63,15 +74,15 @@ start)
 	# device. ZyperOS asks when a computer is plugged in and binds it for
 	# File Transfer or Developer (SSH) (its src/usblink.h). Developer Mode is
 	# a development image's only (one that starts dropbear), on unless the
-	# card's .userdata/pixel2/developer, which ZyperOS keeps, says "0". A
+	# card's .userdata/<device>/developer, which ZyperOS keeps, says "0". A
 	# release image binds nothing here, whatever a development image left on
 	# the card. This runs after datapart has mounted the card.
 	dev=0
 	if [ -e /etc/init.d/S50dropbear ]; then
 		dev=1
 		v=
-		[ -r /mnt/SDCARD/.userdata/pixel2/developer ] &&
-			read -r v < /mnt/SDCARD/.userdata/pixel2/developer
+		[ -r "/mnt/SDCARD/.userdata/$USERDATA/developer" ] &&
+			read -r v < "/mnt/SDCARD/.userdata/$USERDATA/developer"
 		[ "$v" = 0 ] && dev=0
 	fi
 	[ "$dev" = 1 ] && ls /sys/class/udc | head -n1 > UDC

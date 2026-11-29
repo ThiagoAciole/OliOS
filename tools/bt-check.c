@@ -207,16 +207,16 @@ static void rows_are_shaped_like_the_others(void)
 	u.cursor = -1;
 	/* "turn off", not "turn Bluetooth off" - the heading and the row it sits
 	 * under both say Bluetooth, so the footer repeating it is noise. */
-	ck(!strcmp(legend_text(bt_menu_footer(&u)), "A: turn off   Y: search"),
+	ck(!strcmp(legend_text(bt_menu_footer(&u)), "A: Turn Off   Y: Search"),
 	   "on the toggle it offers the toggle, without repeating the word");
 	u.cursor = 0;
-	ck(!strcmp(legend_text(bt_menu_footer(&u)), "A: connect   Y: search   X: forget"),
+	ck(!strcmp(legend_text(bt_menu_footer(&u)), "A: Connect   Y: Search   X: Forget"),
 	   "on a bonded device, connect and forget");
 	u.cursor = 1;
-	ck(!strcmp(legend_text(bt_menu_footer(&u)), "A: pair   Y: search"),
+	ck(!strcmp(legend_text(bt_menu_footer(&u)), "A: Pair   Y: Search"),
 	   "on one merely in range, pair and nothing to forget");
 	u.dev[1].connected = true;
-	ck(strstr(legend_text(bt_menu_footer(&u)), "A: disconnect") != NULL,
+	ck(strstr(legend_text(bt_menu_footer(&u)), "A: Disconnect") != NULL,
 	   "and connected offers disconnect");
 
 	snprintf(u.note, sizeof u.note, "Forgotten");
@@ -234,13 +234,13 @@ static void rows_are_shaped_like_the_others(void)
 	u.n = 0;
 	n = bt_menu_build(&u, r, 16, 7);
 	ck(!strcmp(r[0].value, "Off"), "the toggle says Off");
-	ck(!strcmp(legend_text(bt_menu_footer(&u)), "A: turn on"),
+	ck(!strcmp(legend_text(bt_menu_footer(&u)), "A: Turn On"),
 	   "and the footer says how to fix it");
 }
 
 /* Every footer the screen can show that names a button is a key legend in
  * DESIGN.md 11.4's one form, as the Wi-Fi screen's and MENU > Controls' are:
- * three spaces between the pairs, a lowercase verb, and a button by the name
+ * three spaces between the pairs, a word with a capital first, and a button by the name
  * the Controls pages give it. "Searching..." names none and is progress, and
  * a note about what just happened is a message (main.c's "On" and "Off"
  * among them), so neither is held to it. */
@@ -342,6 +342,46 @@ static void sweep(void)
 	system(cmd);
 }
 
+/* The headsets the player let go (bt_hold_edit, bt_held): a scratch file,
+ * never /tmp/zyperos_bthold itself. In any case, kept once, the others
+ * kept as they were, the file gone when empty, and no line that is not an
+ * address ever written or taken. */
+static void hold(void)
+{
+	char path[64];
+	FILE *f;
+	int fd;
+
+	printf("headsets let go:\n");
+	snprintf(path, sizeof path, "/tmp/zyperos-bt-hold-XXXXXX");
+	if ((fd = mkstemp(path)) < 0) { ck(false, "a scratch file for the hold"); return; }
+	close(fd);
+	unlink(path);
+	ck(!bt_held(path, "AA:BB:CC:DD:EE:FF"), "nothing held with no file");
+	ck(bt_hold_edit(path, "AA:BB:CC:DD:EE:FF", true), "one let go");
+	ck(bt_held(path, "aa:bb:cc:dd:ee:ff"), "held, in any case");
+	ck(bt_hold_edit(path, "aa:bb:cc:dd:ee:ff", true), "the same again");
+	ck(bt_hold_edit(path, "11:22:33:44:55:66", true), "a second let go");
+	{
+		char line[64];
+		int lines = 0;
+
+		if ((f = fopen(path, "r"))) {
+			while (fgets(line, sizeof line, f)) lines++;
+			fclose(f);
+		}
+		ck(lines == 2, "each held once");
+	}
+	ck(!bt_hold_edit(path, "AA:BB:CC:DD:EE:FF; reboot", true), "not an address, refused");
+	ck(!bt_held(path, "AA:BB:CC:DD:EE:FF; reboot"), "not an address, never held");
+	ck(bt_hold_edit(path, "AA:BB:CC:DD:EE:FF", false), "connected again");
+	ck(!bt_held(path, "AA:BB:CC:DD:EE:FF"), "no longer held");
+	ck(bt_held(path, "11:22:33:44:55:66"), "the other still held");
+	ck(bt_hold_edit(path, "11:22:33:44:55:66", false), "the other forgotten");
+	ck(access(path, F_OK) != 0, "the file gone when nothing is held");
+	ck(bt_hold_edit(path, "11:22:33:44:55:66", false), "taking out of no file is fine");
+}
+
 int main(void)
 {
 	addresses();
@@ -351,6 +391,7 @@ int main(void)
 	rows_are_shaped_like_the_others();
 	footers_are_legends();
 	sweep();
+	hold();
 	if (fails) { printf("\n%d FAILED\n", fails); return 1; }
 	printf("\nok: addresses are validated and names are only ever data\n");
 	return 0;

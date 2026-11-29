@@ -1220,17 +1220,19 @@ static uint32_t home_grid_draw(home *h, SDL_Renderer *r, const home_item *items,
         ui_text(r, meta, count_label ? count_label : "", HG_MARGIN, ui_cap_y(meta, fy2), -1, UI_TEXT_DIM);
     }
     /* The foot, as Spotlight's: MENU and START at the left, the place in
-     * the middle, SELECT at the right, on the one foot (DS_FOOT_Y, the
-     * shelf grid's) */
+     * the middle, SELECT at the right when MP4 has something to play (h->mp4),
+     * on the one foot (DS_FOOT_Y, the shelf grid's) */
     {
         char index[32];
-        int sw = page_hint_width("SELECT", "MP4", false), end = home_foot_keys(r, HOME_GRID, HG_MARGIN);
+        int end = home_foot_keys(r, HOME_GRID, HG_MARGIN);
         TTF_Font *chrome = page_font(PAGE_CHROME);
 
         snprintf(index, sizeof index, "%d / %d", cursor + 1, count);
         ui_text_tabular(r, chrome, index, home_foot_mid(end, ui_text_tabular_width(chrome, index)),
                         ui_cap_y(chrome, DS_FOOT_Y), 0, UI_TEXT_DIM);
-        page_hint(r, "SELECT", "MP4", ZYPEROS_SCREEN_W - HG_MARGIN - sw, DS_FOOT_Y, false, false);
+        if (h->mp4)
+            page_hint(r, "SELECT", "MP4", ZYPEROS_SCREEN_W - HG_MARGIN - page_hint_width("SELECT", "MP4", false),
+                      DS_FOOT_Y, false, false);
     }
     return *wait;
 }
@@ -1305,7 +1307,8 @@ uint32_t home_draw(home *h,SDL_Renderer *r,home_layout layout,
     int keys_end=home_foot_keys(r,layout,HOME_MARGIN);
     ui_text(r,page_font(PAGE_CHROME),index,home_foot_mid(keys_end,ui_text_width(page_font(PAGE_CHROME),index)),
             ui_cap_y(page_font(PAGE_CHROME),DS_FOOT_Y),0,UI_TEXT_DIM);   /* on the hints' line */
-    if(!gallery) page_hint(r,"SELECT","MP4",HOME_SELECT_X,DS_FOOT_Y,false,false);
+    /* SELECT only when MP4 has something to play (home.mp4) */
+    if(!gallery && h->mp4) page_hint(r,"SELECT","MP4",HOME_SELECT_X,DS_FOOT_Y,false,false);
     /* The gallery's A hint starts at 768 and keeps there while it ends by 1000;
      * a longer label (the pseudo-locale's) slides left to end there instead of
      * running off the screen */

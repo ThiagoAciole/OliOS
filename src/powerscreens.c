@@ -585,10 +585,10 @@ static cs_step chg_send_off(app *a)
 		if (t >= POWEROFF_DIM) break;
 		ui_frame_rest(6);
 	}
-	plat_backlight(false);
+	plat_backlight(false, "charging power off");
 	while (plat_now_ms() - t0 < POWEROFF_DIM + CHG_OFF_GRACE_MS) {
 		if ((end = chg_send_off_check(a, t0)) != CS_OFF) {
-			plat_backlight(true);
+			plat_backlight(true, "charging power off undone");
 			return end;
 		}
 		plat_input_wait(50);
@@ -632,7 +632,7 @@ static int charging_run(app *a)
 	chg_read(now, true);
 	fprintf(stderr, "charging: the charging screen, %d%%%s\n", g_chg.valid ? g_chg.r.pct : -1,
 	        g_chg.valid ? "" : " (no reading)");
-	plat_backlight(true);
+	plat_backlight(true, "charging screen");
 	for (;;) {
 		bool any = false;
 		cs_step step;
@@ -675,11 +675,11 @@ static int charging_run(app *a)
 			}
 		}
 		if (step == CS_DARK) {
-			if (!dark) { plat_backlight(false); dark = true; }
+			if (!dark) { plat_backlight(false, "charging screen dark"); dark = true; }
 			plat_input_wait(100);
 			continue;
 		}
-		if (dark) { plat_backlight(true); dark = false; }
+		if (dark) { plat_backlight(true, "charging screen wake"); dark = false; }
 		chg_draw(a, now, 0.0f, 1.0f);
 		plat_present();
 		ui_frame_rest(16);

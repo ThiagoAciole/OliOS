@@ -47,9 +47,12 @@ unsigned mk_unlocks(void);
 /* While the tutorial runs: the lock's chord locks nothing, and is counted
  * for its lock lesson instead (mk_tour_locks), which locks a stand-in on its
  * stage (the Pixel 2 test of 1.1.1-test.3: the lesson locked the launcher).
- * The screenshot's chord is as on any screen. */
+ * The screenshot's chord is as on any screen, and counted too
+ * (mk_tour_shots): it is MENU pressed, which Settings asks for, and a chord
+ * leaves no MENU press of its own (the Brick test of 1.1.1-rc.3). */
 void mk_tour(bool on);
 unsigned mk_tour_locks(void);
+unsigned mk_tour_shots(void);
 
 /* For a host shot: the lock's panel over the screen (`k`, 0 to 1, the
  * unlock's hold), and the notice as the screenshot leaves it */

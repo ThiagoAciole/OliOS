@@ -81,4 +81,53 @@ int ur_decide(ur_state *s, const ur_sense *in, unsigned now_ms, unsigned *again_
  * when kept. */
 int ur_grant(ur_state *s, unsigned plug);
 
+/* ROLE=host or ROLE=device, a line of its own in /etc/default/usbrole's
+ * text: "host", "device", or NULL for none (the pin is followed). */
+const char *ur_fixed_role(const char *text);
+
+/* A power supply's uevent (KEY=VALUE lines) as one line for the kernel's
+ * log, into out (n bytes, always ended): "POWER_SUPPLY_" taken off each key,
+ * a space between, and the values that move by themselves (voltages,
+ * currents, the charge level and counters, the temperature, the times)
+ * left out, so the line changes only when a fact does: what comes in, what
+ * is online, the charger's type and state. Cut at n - 1. */
+void ur_uevent_line(const char *uevent, char *out, unsigned long n);
+
+/* With one role for good (ROLE= in the defaults), the role the port should
+ * have now: "device" for ROLE=device; for ROLE=host, "device" while the
+ * launcher's request is alive (asked: a screen holds the port for a
+ * computer, File Transfer), and after it while the port is a device already
+ * and a computer's session is still on it (the gadget controller "default",
+ * "addressed" or "configured"): back to host then would put the port's 5 V
+ * against the computer's on its cable. Host otherwise: no request, or the
+ * session ended (the cable out reads "suspended" or "not attached"). *why,
+ * when not NULL, is the reason in words. */
+const char *ur_fixed_want(const char *fixed, int asked, const char *role_now,
+                          const char *udc_state, const char **why);
+
+/* The launcher's request (/run/usbrole/device): the process id written in
+ * it, 0 for an empty or a junk one */
+long ur_request_pid(const char *text);
+/* Whether the request holds the port: its process id, still alive (a
+ * launcher that stopped, a crash or a restart, holds nothing) */
+int ur_request_held(const char *text);
+
+/* The power on a USB supply's input from its voltage_avg in microvolts (the
+ * RK817's VUSB ADC on the R36S, which charger_online misses while the RK817
+ * itself feeds the pin), in words that change only when the fact does:
+ * "0 V" under 0.5 V, "some, under 4 V" under 4 V, else "5 V"; "-" for a
+ * failed reading (uv < 0). */
+const char *ur_vbus_words(long uv);
+
+/* The DWC2's debugfs regdump (lines "GOTGCTL = 0x000980dc") as one line in
+ * words, only what a fact is made of, so it changes only when one does: the
+ * mode it is in (GINTSTS's current mode bit alone: reading a host register
+ * in device mode raises its mode mismatch, and the frame numbers move), the
+ * sessions and the ID it sees and whether the B session is the driver's
+ * override (GOTGCTL), whether a device role is forced (GUSBCFG), its pull-up
+ * (DCTL), the device side's suspend, speed and D+ D- lines (DSTS), and the
+ * host port's power, connection and lines (HPRT0). Registers not found are
+ * left out; "-" when none is. Cut at n - 1. */
+void ur_dwc2_line(const char *regdump, char *out, unsigned long n);
+
 #endif

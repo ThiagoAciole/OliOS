@@ -38,9 +38,13 @@
  * to full: the volume the player moves is a software one in front of it
  * (asound.conf's pcm.usb), the same for every DAC.
  *
- * Or one role for good, where the port has no pin to follow: ROLE=host in
- * /etc/default/usbrole (the R36S's, board/r36s/rootfs-overlay, which says
- * why). Nothing is asked about then, and the rest below works as ever.
+ * Or one role for good, where the port has no pin to follow: ROLE=device or
+ * ROLE=host in /etc/default/usbrole (a board's rootfs-overlay, which says
+ * why). Nothing is asked about then, and the rest below works as ever. A
+ * port that is a host for good yields to the launcher while it holds the
+ * port for a computer (DEVICE_FILE, its process id: the launcher's
+ * src/usbport.h), and stays a device after while a computer's session is
+ * on the cable (rule.c, ur_fixed_want).
  *
  * And it loads the driver for anything plugged in that has one as a module,
  * by the alias the kernel gives the device, as udev would: a USB Wi-Fi
@@ -60,6 +64,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/inotify.h>
+#include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -74,6 +79,7 @@ static char role_file[320];    /* the role switch */
 #define RUN_DIR    "/run/usbrole"
 #define STATE_FILE RUN_DIR "/state"
 #define HOST_FILE  RUN_DIR "/host"
+#define DEVICE_FILE RUN_DIR "/device"  /* the launcher holds the port for a computer */
 #define MODE_FILE  RUN_DIR "/mode"
 static int run_ok;             /* RUN_DIR is root's own directory */
 static const char *fixed_role; /* "host" or "device" for good, or NULL */
@@ -145,10 +151,10 @@ static int find_files(void)
 	return (host_state[0] || fixed_role) && role_file[0] ? 0 : -1;
 }
 
-/* ROLE=host or ROLE=device in DEFAULTS, a line of its own */
+/* ROLE=host or ROLE=device in DEFAULTS, a line of its own (rule.c) */
 static const char *read_fixed(void)
 {
-	char text[256];
+	char text[2048];
 	ssize_t got;
 	int fd = open(DEFAULTS, O_RDONLY | O_CLOEXEC);
 
@@ -157,13 +163,7 @@ static const char *read_fixed(void)
 	got = read(fd, text, sizeof text - 1);
 	close(fd);
 	text[got > 0 ? got : 0] = '\0';
-	for (char *l = text; l && *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : NULL) {
-		if (!strncmp(l, "ROLE=host", 9) && (!l[9] || l[9] == '\n'))
-			return "host";
-		if (!strncmp(l, "ROLE=device", 11) && (!l[11] || l[11] == '\n'))
-			return "device";
-	}
-	return NULL;
+	return ur_fixed_role(text);
 }
 
 static unsigned now_ms(void)
@@ -216,6 +216,10 @@ static void run_dir(void)
 		return;
 	}
 	unlink(HOST_FILE);             /* a request from before this start */
+	/* Not the launcher's hold (DEVICE_FILE): init restarting usbrole while
+	 * File Transfer holds the port must leave it held. A hold whose launcher
+	 * is gone holds nothing (device_asked), and the next launcher drops
+	 * what the last one left at its start (src/usbport.h, usbport_reset). */
 	run_ok = 1;
 	read_mode();                   /* the setting the launcher left, if any */
 }
@@ -304,6 +308,281 @@ static void read_request(void)
 	                                    : "usbrole: a request for a plug that cannot have power now\n");
 }
 
+/* With one role for good (the R36S's, whose port has no pin to follow),
+ * what the port's other readings say, into the kernel's log at the start and
+ * whenever one changes (looked at on each USB or power event, and every
+ * FACTS_MS): every power supply's online and uevent (its moving values left
+ * out, rule.c), the role switch, each extcon's cables, the USB controller's
+ * own registers where debugfs has them, each gadget controller's state (a
+ * computer's session: "configured"), and the USB devices on the bus. What a
+ * rule for that port can be built from: whether a computer's power reaches
+ * anything the system can read (Tarik's R36S, 2026-11-28). Nothing written
+ * to any of them. Each second since test.3, whose logs had none of it from
+ * the session the cable went in: the card's log now follows the kernel's
+ * (sd/r36s/device.sh), with the kernel's time on each line. A USB supply's
+ * voltage_avg in words too (the RK817's VUSB ADC: 5.0 V in test.3 with
+ * online 0, the RK817 feeding the pin itself), and the controller's
+ * registers in words (rule.c, ur_dwc2_line). */
+#define FACTS_MS 1000u
+/* A sysfs file's text, its line ends as spaces, or "-" */
+static void read_flat(const char *path, char *out, size_t n)
+{
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	ssize_t got = fd >= 0 ? read(fd, out, n - 1) : -1;
+
+	if (fd >= 0) close(fd);
+	if (got <= 0) { snprintf(out, n, "-"); return; }
+	out[got] = '\0';
+	while (got > 0 && (out[got - 1] == '\n' || out[got - 1] == ' ')) out[--got] = '\0';
+	for (char *c = out; *c; c++) if (*c == '\n') *c = ' ';
+}
+
+/* A regdump file in words (rule.c), "-" unreadable. The whole dump: every
+ * endpoint's and host channel's registers come before HPRT0 */
+static void regdump_line(const char *path, char *out, size_t n)
+{
+	static char dump[32768];
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	ssize_t got = 0, k;
+
+	if (fd < 0) { snprintf(out, n, "-"); return; }
+	while (got < (ssize_t)sizeof dump - 1 && (k = read(fd, dump + got, sizeof dump - 1 - got)) > 0)
+		got += k;
+	close(fd);
+	dump[got] = '\0';
+	ur_dwc2_line(dump, out, n);
+}
+
+/* Once a start, with one role for good, the first time the port is a device
+ * with the gadget bound and no computer on it yet: the controller's pull-up
+ * taken off for a tenth of a second and the D+ D- lines read. Nothing pulls them up but a device's upstream port: a hub
+ * between the port and the controller (dArkOSen's KERNEL/
+ * USB_Gadget_Mass_Storage.md: some boards with Wi-Fi have one, and a hub
+ * cannot pass a gadget to a computer), powered, shows as D+ high; a
+ * computer's port (its pull-downs) or nothing shows both low. */
+static int line_probe(void)
+{
+	DIR *d, *g;
+	struct dirent *e, *u;
+	char path[320], words[700], line[800];
+	int ran = 0;
+
+	if (!fixed_role || !(d = opendir("/sys/class/udc")))
+		return 0;
+	while ((e = readdir(d))) {
+		const char *k;
+		int fd;
+
+		if (e->d_name[0] == '.') continue;
+		snprintf(path, sizeof path, "/sys/class/udc/%s/soft_connect", e->d_name);
+		if ((fd = open(path, O_WRONLY | O_CLOEXEC)) < 0) continue;
+		if (write(fd, "disconnect", 10) != 10) {
+			close(fd);
+			continue;            /* no gadget bound yet: the next look */
+		}
+		usleep(100000);
+		words[0] = '\0';
+		if ((g = opendir("/sys/kernel/debug/usb"))) {
+			while ((u = readdir(g)))
+				if (u->d_name[0] != '.' && strstr(u->d_name, e->d_name)) {
+					char rp[320];
+
+					snprintf(rp, sizeof rp, "/sys/kernel/debug/usb/%s/regdump", u->d_name);
+					regdump_line(rp, words, sizeof words);
+				}
+			closedir(g);
+		}
+		if (write(fd, "connect", 7) != 7) { /* said by the facts that follow */ }
+		close(fd);
+		/* the device side's part alone: the host port's lines follow it */
+		k = strstr(words, "device side");
+		{
+			char *semi = k ? strchr(k, ';') : NULL;
+
+			if (semi) *semi = '\0';
+		}
+		snprintf(line, sizeof line, "usbrole: the line probe, %s's pull-up off: %s: %s\n", e->d_name,
+		         !k ? "the lines unreadable" : strstr(k, "D+ 1") ? "D+ high, something pulls it up "
+		         "(a powered hub's or a device's upstream port on the lines)"
+		         : "D+ low (nothing pulls it up: no powered hub on the lines)", words[0] ? words : "-");
+		log_to_kernel(line);
+		ran = 1;
+	}
+	closedir(d);
+	return ran;
+}
+
+static void log_facts(void)
+{
+	static char last[4096];
+	static int said;
+	char all[4096] = "", path[320], v[512], line[700];
+	size_t used = 0;
+	DIR *d;
+	struct dirent *e;
+
+#define ADD(what, text) do { \
+	int k_ = snprintf(all + used, sizeof all - used, "%s: %s\n", (what), (text)); \
+	if (k_ > 0 && (size_t)k_ < sizeof all - used) used += (size_t)k_; \
+} while (0)
+	read_flat(role_file, v, sizeof v);
+	ADD("role", v);
+	if ((d = opendir("/sys/class/power_supply"))) {
+		while ((e = readdir(d))) {
+			char ue[2048];
+
+			if (e->d_name[0] == '.') continue;
+			snprintf(path, sizeof path, "/sys/class/power_supply/%s/online", e->d_name);
+			read_flat(path, v, 16);
+			snprintf(path, sizeof path, "/sys/class/power_supply/%s/uevent", e->d_name);
+			{
+				int fd = open(path, O_RDONLY | O_CLOEXEC);
+				ssize_t got = fd >= 0 ? read(fd, ue, sizeof ue - 1) : -1;
+
+				if (fd >= 0) close(fd);
+				ue[got > 0 ? got : 0] = '\0';
+			}
+			{
+				char flat[400], what[300], uv[32];
+
+				ur_uevent_line(ue, flat, sizeof flat);
+				/* a USB input's power in words: the only reading of VBUS
+				 * the R36S has, the RK817's VUSB */
+				if (strstr(ue, "POWER_SUPPLY_TYPE=USB")) {
+					snprintf(path, sizeof path, "/sys/class/power_supply/%s/voltage_avg", e->d_name);
+					read_flat(path, uv, sizeof uv);
+					snprintf(what, sizeof what, "supply %.40s online=%.8s in=%s", e->d_name, v,
+					         ur_vbus_words(uv[0] == '-' ? -1 : strtol(uv, NULL, 10)));
+				} else {
+					snprintf(what, sizeof what, "supply %.40s online=%.8s", e->d_name, v);
+				}
+				ADD(what, flat);
+			}
+		}
+		closedir(d);
+	}
+	if ((d = opendir("/sys/class/extcon"))) {
+		while ((e = readdir(d))) {
+			char what[300];
+
+			if (e->d_name[0] == '.') continue;
+			snprintf(path, sizeof path, "/sys/class/extcon/%s/state", e->d_name);
+			read_flat(path, v, sizeof v);
+			snprintf(what, sizeof what, "extcon %.40s", e->d_name);
+			ADD(what, v);
+		}
+		closedir(d);
+	}
+	if ((d = opendir("/sys/class/udc"))) {
+		while ((e = readdir(d))) {
+			char st[64], sp[64], what[300];
+
+			if (e->d_name[0] == '.') continue;
+			snprintf(path, sizeof path, "/sys/class/udc/%s/state", e->d_name);
+			read_flat(path, st, sizeof st);
+			snprintf(path, sizeof path, "/sys/class/udc/%s/current_speed", e->d_name);
+			read_flat(path, sp, sizeof sp);
+			snprintf(what, sizeof what, "gadget controller %.40s", e->d_name);
+			snprintf(v, sizeof v, "state %s, speed %s", st, sp);
+			ADD(what, v);
+		}
+		closedir(d);
+	}
+	/* The DWC2's own registers (its debugfs regdump, where debugfs is
+	 * mounted), in words (rule.c, ur_dwc2_line): the mode, the sessions and
+	 * the ID it sees, the pull-up, the device side's state and lines, the
+	 * host port's power and connection */
+	if ((d = opendir("/sys/kernel/debug/usb"))) {
+		while ((e = readdir(d))) {
+			char what[300];
+
+			if (e->d_name[0] == '.' || !strstr(e->d_name, ".usb")) continue;
+			snprintf(path, sizeof path, "/sys/kernel/debug/usb/%s/regdump", e->d_name);
+			snprintf(what, sizeof what, "controller %.40s", e->d_name);
+			regdump_line(path, v, sizeof v);
+			ADD(what, v);
+		}
+		closedir(d);
+	}
+	if ((d = opendir("/sys/bus/usb/devices"))) {
+		while ((e = readdir(d))) {
+			char vid[16], pid[16], prod[128], what[300];
+
+			if (e->d_name[0] == '.' || strchr(e->d_name, ':')) continue;
+			snprintf(path, sizeof path, "/sys/bus/usb/devices/%s/idVendor", e->d_name);
+			read_flat(path, vid, sizeof vid);
+			snprintf(path, sizeof path, "/sys/bus/usb/devices/%s/idProduct", e->d_name);
+			read_flat(path, pid, sizeof pid);
+			snprintf(path, sizeof path, "/sys/bus/usb/devices/%s/product", e->d_name);
+			read_flat(path, prod, sizeof prod);
+			snprintf(what, sizeof what, "usb device %.40s", e->d_name);
+			snprintf(v, sizeof v, "%s:%s %s", vid, pid, prod);
+			ADD(what, v);
+		}
+		closedir(d);
+	}
+#undef ADD
+	if (said && !strcmp(all, last))
+		return;
+	snprintf(last, sizeof last, "%s", all);
+	log_to_kernel(said ? "usbrole: the port's facts changed:\n" : "usbrole: the port's facts, at the start:\n");
+	said = 1;
+	for (char *l = all, *nl; *l; l = nl + 1) {
+		if (!(nl = strchr(l, '\n'))) break;
+		*nl = '\0';
+		snprintf(line, sizeof line, "usbrole:   %s\n", l);
+		log_to_kernel(line);
+	}
+}
+
+/* The first gadget controller's state, its line end off, "" unreadable */
+static void udc_state(char *out, size_t n)
+{
+	DIR *d = opendir("/sys/class/udc");
+	struct dirent *e;
+
+	out[0] = '\0';
+	while (d && !out[0] && (e = readdir(d))) {
+		char path[320];
+
+		if (e->d_name[0] == '.') continue;
+		snprintf(path, sizeof path, "/sys/class/udc/%s/state", e->d_name);
+		if (read_line(path, out, n) < 0) out[0] = '\0';
+	}
+	if (d) closedir(d);
+}
+
+/* The launcher's hold (DEVICE_FILE): a regular file of root's, a few bytes,
+ * its process id, which must still live: a launcher that stopped (a crash, a
+ * restart) holds nothing, and its file goes */
+static int device_asked(void)
+{
+	char text[32];
+	struct stat st;
+	ssize_t got;
+	int fd;
+
+	if (!run_ok)
+		return 0;
+	fd = open(DEVICE_FILE, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+	if (fd < 0)
+		return 0;
+	if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_uid != 0 ||
+	    st.st_size >= (off_t)sizeof text) {
+		close(fd);
+		unlink(DEVICE_FILE);
+		return 0;
+	}
+	got = read(fd, text, sizeof text - 1);
+	close(fd);
+	text[got > 0 ? got : 0] = '\0';
+	if (ur_request_held(text))
+		return 1;
+	unlink(DEVICE_FILE);
+	log_to_kernel("usbrole: the launcher that held the port is gone: its hold let go\n");
+	return 0;
+}
+
 /* The port's facts, rule.c's answer, and the role switch set to it. How
  * long until it wants to look again with no event, 0 for not. */
 static unsigned follow_pin(void)
@@ -318,15 +597,31 @@ static unsigned follow_pin(void)
 	if (read_line(role_file, role, sizeof role) < 0)
 		return 0;
 	if (fixed_role) {
+		static int probed;
+		char udc[32], line[200];
+		const char *why;
+
 		in = (ur_sense){ 0 };
-		write_state(&in, fixed_role);
-		if (strcmp(role, fixed_role) && (fd = open(role_file, O_WRONLY | O_CLOEXEC)) >= 0) {
-			if (write(fd, fixed_role, strlen(fixed_role)) > 0)
-				log_to_kernel(strcmp(fixed_role, "host") ? "usbrole: device for good\n"
-				                                         : "usbrole: host for good\n");
+		udc_state(udc, sizeof udc);
+		want = ur_fixed_want(fixed_role, device_asked(), role, udc, &why);
+		write_state(&in, want);
+		if (strcmp(role, want) && (fd = open(role_file, O_WRONLY | O_CLOEXEC)) >= 0) {
+			/* to device, the controller's driver turns its vbus-supply (the
+			 * port's 5 V) off before the device role, its own order
+			 * (dwc2's conn_id_status_change); to host, on again */
+			if (write(fd, want, strlen(want)) > 0) {
+				snprintf(line, sizeof line, "usbrole: %s: %s (the gadget controller %s)\n",
+				         want, why, udc[0] ? udc : "-");
+				log_to_kernel(line);
+				snprintf(role, sizeof role, "%s", want);
+			}
 			close(fd);
 		}
-		return 0;
+		/* the line probe once, on a device port with no computer yet */
+		if (!probed && !strcmp(role, "device") && !strncmp(udc, "not attached", 12))
+			probed = line_probe();
+		log_facts();
+		return FACTS_MS;
 	}
 	in.pin = read_line(host_state, state, sizeof state) < 0 ? -1 : !strcmp(state, "1");
 	in.vbus = read_line(VBUS_IN, vbus, sizeof vbus) < 0 ? -1 : !strcmp(vbus, "1");
@@ -462,10 +757,14 @@ int main(void)
 	run_dir();
 	int watch = run_ok ? inotify_init1(IN_NONBLOCK | IN_CLOEXEC) : -1;
 
-	if (watch >= 0 && inotify_add_watch(watch, RUN_DIR, IN_CLOSE_WRITE | IN_MOVED_TO) < 0) {
+	if (watch >= 0 && inotify_add_watch(watch, RUN_DIR, IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE) < 0) {
 		close(watch);
 		watch = -1;
 	}
+	/* The controller's registers for the facts (log_facts): debugfs, which
+	 * only setuplog mounts, and only on a first start */
+	if (fixed_role && access("/sys/kernel/debug/usb", F_OK) != 0 &&
+	    mount("debugfs", "/sys/kernel/debug", "debugfs", 0, NULL) < 0) { /* the facts go without */ }
 	unsigned again = follow_pin();
 	/* A DAC already in, if init restarted us. Card 0 is the RK817. */
 	for (int card = 1; card < 8; card++)
@@ -505,7 +804,7 @@ int main(void)
 		/* The pin's cable, and the charger's input, which can settle
 		 * after it */
 		if (strstr(msg, "/extcon/") || strstr(msg, "/power_supply/") ||
-		    strstr(msg, "/usb1/1-"))
+		    strstr(msg, "/usb1/1-") || (fixed_role && (strstr(msg, "/udc/") || strstr(msg, "/usb"))))
 			again = follow_pin();
 		else if (!strncmp(msg, "add@", 4) && last && !strncmp(last, "/controlC", 9) &&
 		         atoi(last + 9) > 0)

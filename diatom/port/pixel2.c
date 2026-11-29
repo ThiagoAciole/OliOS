@@ -24,13 +24,13 @@
  */
 /* What tells this port's RK3326 handhelds apart, for the ones that build it
  * with their own (port/r36s.c): the name its log lines start with, the
- * card's folder, and the codes the A and B caps and the MENU key send. The
- * Pixel 2's here. */
+ * card's folder, and its keys, the launcher's own table of them (ZyperOS's
+ * src/device/pixel2_input.h, r36s_input.h; port/padmap.h). The Pixel 2's
+ * here. */
 #ifndef RK_PORT
 #define RK_PORT          "pixel2"
-#define RK_CODE_A        BTN_SOUTH
-#define RK_CODE_B        BTN_EAST
-#define RK_CODE_FUNCTION BTN_TRIGGER_HAPPY1
+#include "../../src/device/pixel2_input.h"
+#define RK_KEYS          PIXEL2_KEYS
 #endif
 /* Whether the handheld has sticks to read (the R36S's two, and their clicks
  * as L3 and R3). None on the Pixel 2: its pad is read as it always was. */
@@ -44,6 +44,14 @@
 #ifndef RK_JACK
 #define RK_JACK 1
 #endif
+/* Whether the DDR has a ceiling to set: its rate through the kernel's DMC
+ * driver, /sys/class/devfreq/dmc. Not on the R36S (RK_DMC 0), whose device
+ * tree leaves the DMC off and its DDR at the loader's rate: with the ceiling
+ * in its steps, every level's write failed there, and its log said "could
+ * not set every clock ceiling" at each one (Tarik's R36S, 2026-11-28). */
+#ifndef RK_DMC
+#define RK_DMC 1
+#endif
 
 #include <SDL.h>
 
@@ -55,9 +63,11 @@
 #include <xf86drm.h>
 #include <xf86drmMode.h>
 
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
+#include "padmap.h"   /* the keys as Diatom's buttons, from the launcher's table */
 #include <math.h>
 #include <poll.h>
 #include <pthread.h>
@@ -79,6 +89,7 @@
 #include "port_power.h"
 #include "rumble_evdev.h"
 #include "themefile.h"
+#include "xrunburst.h"
 
 #define AUDIO_RATE 48000
 /* Capacity in FRAMES, the Brick's figure: 4096 at 48 kHz is about 85 ms, with
@@ -286,32 +297,18 @@ static uint32_t g_buttons;
 static uint32_t g_pressed;          /* went down during the last poll */
 static bool     g_input_debug;
 
-/* Kernel code -> Diatom button.
- *
- * The codes are the device tree's (ROCKNIX's rk3326s-gkd-pixel2.dts), and the
- * labels are MEASURED: every key pressed in a known order on 2026-10-01 with a
- * logger reading the kernel's events. The caps marked A, B, X, Y send SOUTH,
- * EAST, NORTH, WEST - not the Brick's arrangement, where X and Y were the
- * other way round from position. The codes are named for the labels, not for
- * where the caps sit: A is on the right and B at the bottom, so the A cap
- * sends SOUTH. Mapping by label is what puts the right-hand button on the
- * game's A, as on a SNES pad. L2 and R2 are real keys, the d-pad is four
- * keys rather than a hat, and the key the device calls FUNCTION
- * (BTN_TRIGGER_HAPPY1) is MENU. */
-static const struct { int code; int btn; } keymap[] = {
-	{ BTN_DPAD_UP,    DIATOM_BTN_UP },    { BTN_DPAD_DOWN,  DIATOM_BTN_DOWN },
-	{ BTN_DPAD_LEFT,  DIATOM_BTN_LEFT },  { BTN_DPAD_RIGHT, DIATOM_BTN_RIGHT },
-	{ RK_CODE_A,      DIATOM_BTN_A },     { RK_CODE_B,      DIATOM_BTN_B },
-	{ BTN_NORTH,      DIATOM_BTN_X },     { BTN_WEST,       DIATOM_BTN_Y },
-	{ BTN_TL,         DIATOM_BTN_L1 },    { BTN_TR,         DIATOM_BTN_R1 },
-	{ BTN_TL2,        DIATOM_BTN_L2 },    { BTN_TR2,        DIATOM_BTN_R2 },
-	{ BTN_SELECT,     DIATOM_BTN_SELECT },{ BTN_START,      DIATOM_BTN_START },
-	{ RK_CODE_FUNCTION, DIATOM_BTN_MENU },
-#if RK_STICKS
-	/* The sticks' clicks, on a handheld with sticks (the R36S's) */
-	{ BTN_THUMBL,     DIATOM_BTN_L3 },    { BTN_THUMBR,     DIATOM_BTN_R3 },
-#endif
-};
+/* Kernel code -> Diatom button: the launcher's table of the handheld's keys
+ * (RK_KEYS; ZyperOS's src/device/pixel2_input.h says how the Pixel 2's were
+ * measured), its game buttons as port/padmap.h has them. The volume keys,
+ * on a node of their own, are level keys below. */
+static padmap_row keymap[sizeof RK_KEYS / sizeof RK_KEYS[0]];
+static size_t keymap_n;
+
+/* The table's game buttons, once */
+static void keymap_ready(void)
+{
+	if (!keymap_n) keymap_n = padmap_build(RK_KEYS, sizeof RK_KEYS / sizeof RK_KEYS[0], keymap);
+}
 
 /* ---------- audio ----------------------------------------------------------- */
 
@@ -382,7 +379,7 @@ static void jack_open(void)
 	if (!RK_JACK) return;
 	if (g_jack_fd < 0) input_scan();
 	if (g_jack_fd < 0)
-		diatom_port_log(DIATOM_LOG_WARN, "pixel2: no headphone jack input; "
+		diatom_port_log(DIATOM_LOG_WARN, RK_PORT ": no headphone jack input; "
 		                "volume uses the speaker window");
 }
 
@@ -426,7 +423,7 @@ static int ctl_io(const char *name, long *val, int write)
 		v.value.integer.value[0] = *val;
 		v.value.integer.value[1] = *val;
 		if (ioctl(g_mixer_fd, DM_CTL_ELEM_WRITE, &v) < 0) {
-			port_logf(DIATOM_LOG_WARN, "pixel2: mixer rejected '%s' = %ld",
+			port_logf(DIATOM_LOG_WARN, RK_PORT ": mixer rejected '%s' = %ld",
 			          name, *val);
 			return -1;
 		}
@@ -589,7 +586,7 @@ static void backlight_write(int raw)
 
 	if (fd < 0) return;
 	if (write(fd, buf, (size_t)n) != n)
-		diatom_port_log(DIATOM_LOG_WARN, "pixel2: backlight write failed");
+		diatom_port_log(DIATOM_LOG_WARN, RK_PORT ": backlight write failed");
 	close(fd);
 }
 
@@ -633,7 +630,7 @@ static uint32_t bo_fb(struct gbm_bo *bo)
 	if (info && info->format == g_fb_format) return info->fb;
 	if (drmModeAddFB2(g_drm_fd, gbm_bo_get_width(bo), gbm_bo_get_height(bo),
 	                  g_fb_format, handles, pitches, offsets, &fb, 0)) {
-		port_logf(DIATOM_LOG_ERROR, "pixel2: AddFB2: %s", strerror(errno));
+		port_logf(DIATOM_LOG_ERROR, RK_PORT ": AddFB2: %s", strerror(errno));
 		return 0;
 	}
 	if (info) {
@@ -659,7 +656,7 @@ static bool take_display(void)
 
 	if (g_have_master) return true;
 	if (drmSetMaster(g_drm_fd) != 0) {
-		port_logf(DIATOM_LOG_ERROR, "pixel2: cannot take the display: %s",
+		port_logf(DIATOM_LOG_ERROR, RK_PORT ": cannot take the display: %s",
 		          strerror(errno));
 		return false;
 	}
@@ -681,7 +678,7 @@ static void give_display(void)
 {
 	if (!g_have_master) return;
 	if (drmDropMaster(g_drm_fd) != 0)
-		port_logf(DIATOM_LOG_WARN, "pixel2: drop master: %s", strerror(errno));
+		port_logf(DIATOM_LOG_WARN, RK_PORT ": drop master: %s", strerror(errno));
 	g_have_master = false;
 }
 
@@ -759,7 +756,7 @@ static int put_on_glass(uint32_t fb, bool *done)
 		if (drmModeSetCrtc(g_drm_fd, g_crtc_id, fb, 0, 0, &g_connector_id, 1,
 		                   &g_mode) != 0) {
 			flip_err = errno;
-			port_logf(DIATOM_LOG_ERROR, "pixel2: set mode: %s", strerror(flip_err));
+			port_logf(DIATOM_LOG_ERROR, RK_PORT ": set mode: %s", strerror(flip_err));
 			return flip_err;
 		}
 		g_crtc_lit = true;
@@ -784,12 +781,12 @@ static int put_on_glass(uint32_t fb, bool *done)
 	flip_err = errno;
 	if (flip_err == EINVAL &&
 	    drmModeSetCrtc(g_drm_fd, g_crtc_id, fb, 0, 0, &g_connector_id, 1, &g_mode) == 0) {
-		port_logf(DIATOM_LOG_INFO, "pixel2: what was lit would not take "
+		port_logf(DIATOM_LOG_INFO, RK_PORT ": what was lit would not take "
 		          "a flip; set the mode with this frame instead");
 		*done = true;
 		return 0;
 	}
-	port_logf(DIATOM_LOG_WARN, "pixel2: page flip: %s", strerror(flip_err));
+	port_logf(DIATOM_LOG_WARN, RK_PORT ": page flip: %s", strerror(flip_err));
 	return flip_err;
 }
 
@@ -837,7 +834,7 @@ static void display_gamma(void)
 			g_night_looked = now;
 			if (w != g_gamma_color.night) {
 				g_gamma_color.night = w;
-				port_logf(DIATOM_LOG_INFO, "pixel2: Night Mode %s", w ? "on" : "off");
+				port_logf(DIATOM_LOG_INFO, RK_PORT ": Night Mode %s", w ? "on" : "off");
 				if (want == g_gamma_have) g_gamma_have = -1;
 			}
 		}
@@ -845,10 +842,10 @@ static void display_gamma(void)
 	if (want == g_gamma_have) return;
 	n = panelgamma_apply_color(g_drm_fd, want, &g_gamma_color);
 	if (n > 0)
-		port_logf(DIATOM_LOG_INFO, "pixel2: the display's gamma table set for brightness %d%s",
+		port_logf(DIATOM_LOG_INFO, RK_PORT ": the display's gamma table set for brightness %d%s",
 		          want, g_gamma_color.night ? ", Night Mode on" : "");
 	else if (n < 0)
-		port_logf(DIATOM_LOG_WARN, "pixel2: could not set the display's gamma table for "
+		port_logf(DIATOM_LOG_WARN, RK_PORT ": could not set the display's gamma table for "
 		          "brightness %d", want);
 	g_gamma_have = want;               /* once, even refused: not at every frame */
 }
@@ -873,7 +870,7 @@ static void show_frame(void)
 	static double refresh_us;
 
 	if (!bo) {
-		diatom_port_log(DIATOM_LOG_ERROR, "pixel2: no front buffer after swap");
+		diatom_port_log(DIATOM_LOG_ERROR, RK_PORT ": no front buffer after swap");
 		return;
 	}
 	if (!(fb = bo_fb(bo)) || !take_display()) {
@@ -887,7 +884,7 @@ static void show_frame(void)
 	 * virtio-gpu. The same frames as XRGB8888, from now on. */
 	if (ret == EINVAL && g_fb_format == DRM_FORMAT_ARGB8888) {
 		g_fb_format = DRM_FORMAT_XRGB8888;
-		diatom_port_log(DIATOM_LOG_INFO, "pixel2: the display takes no ARGB8888; "
+		diatom_port_log(DIATOM_LOG_INFO, RK_PORT ": the display takes no ARGB8888; "
 		                "showing the frames as XRGB8888");
 		ret = (fb = bo_fb(bo)) ? put_on_glass(fb, &done) : EINVAL;
 	}
@@ -909,7 +906,7 @@ static void show_frame(void)
 		/* Bounded, so a flip that never completes costs a frame and a log
 		 * line rather than the thread. */
 		if (poll(&p, 1, 100) <= 0) {
-			diatom_port_log(DIATOM_LOG_WARN, "pixel2: flip did not complete");
+			diatom_port_log(DIATOM_LOG_WARN, RK_PORT ": flip did not complete");
 			break;
 		}
 		drmHandleEvent(g_drm_fd, &ev);
@@ -947,7 +944,7 @@ static bool gl_start(void)
 		? get_platform_display(EGL_PLATFORM_GBM_KHR, g_gbm, NULL)
 		: eglGetDisplay((EGLNativeDisplayType)g_gbm);
 	if (g_egl_display == EGL_NO_DISPLAY || !eglInitialize(g_egl_display, NULL, NULL)) {
-		diatom_port_log(DIATOM_LOG_ERROR, "pixel2: no EGL display");
+		diatom_port_log(DIATOM_LOG_ERROR, RK_PORT ": no EGL display");
 		return false;
 	}
 	eglBindAPI(EGL_OPENGL_ES_API);
@@ -960,7 +957,7 @@ static bool gl_start(void)
 		if (visual == GBM_FORMAT_ARGB8888) { config = configs[i]; break; }
 	}
 	if (!config) {
-		diatom_port_log(DIATOM_LOG_ERROR, "pixel2: no ARGB8888 EGL config");
+		diatom_port_log(DIATOM_LOG_ERROR, RK_PORT ": no ARGB8888 EGL config");
 		return false;
 	}
 
@@ -968,7 +965,7 @@ static bool gl_start(void)
 	                                   GBM_FORMAT_ARGB8888,
 	                                   GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING);
 	if (!g_gbm_surface) {
-		diatom_port_log(DIATOM_LOG_ERROR, "pixel2: no GBM surface");
+		diatom_port_log(DIATOM_LOG_ERROR, RK_PORT ": no GBM surface");
 		return false;
 	}
 	g_egl_config  = config;
@@ -977,7 +974,7 @@ static bool gl_start(void)
 	                                       (EGLNativeWindowType)g_gbm_surface, NULL);
 	if (g_egl_context == EGL_NO_CONTEXT || g_egl_surface == EGL_NO_SURFACE ||
 	    !eglMakeCurrent(g_egl_display, g_egl_surface, g_egl_surface, g_egl_context)) {
-		diatom_port_log(DIATOM_LOG_ERROR, "pixel2: no GLES 3 context");
+		diatom_port_log(DIATOM_LOG_ERROR, RK_PORT ": no GLES 3 context");
 		return false;
 	}
 
@@ -1012,6 +1009,104 @@ static void gl_stop(void)
 
 #include "gles_present.h"
 
+/* ---------- underruns, one line a burst -------------------------------------- */
+
+/* SDL's ALSA backend recovers from an underrun with alsa-lib saying so on
+ * stderr, a line each ("ALSA lib pcm.c:8787:(snd_pcm_recover) [error.pcm]
+ * underrun occurred"), with nothing to say whose they were or on which
+ * output: rc.3's log had 232 of them from this device, open on a USB DAC
+ * playing nothing while the launcher was up. alsa-lib's error handler, set
+ * in the libasound SDL loads (the same library, so the same handler), counts
+ * them into bursts instead (xrunburst.h), and a thread that lives only while
+ * a burst is open says each once a quiet second ends it. Everything else
+ * alsa-lib says still goes to stderr. */
+typedef void (*xr_alsa_err)(const char *file, int line, const char *fn, int err,
+                            const char *fmt, ...);
+
+static pthread_mutex_t g_xr_mx = PTHREAD_MUTEX_INITIALIZER;
+static xrun_burst      g_xr;
+static char            g_xr_sink[32];    /* what SDL has open: "usb", or "" for the default */
+static bool            g_xr_watching;    /* the thread that says a burst is running */
+static const char   *(*g_xr_strerror)(int);
+
+static long long xr_now_ms(void) { return (long long)(diatom_port_now_us() / 1000); }
+
+static void *xr_watch(void *arg)
+{
+	char line[128];
+	bool said, open;
+
+	(void)arg;
+	do {
+		usleep(250 * 1000);
+		pthread_mutex_lock(&g_xr_mx);
+		said = xrun_due(&g_xr, xr_now_ms(), line, sizeof line);
+		open = g_xr.n > 0;
+		if (!open) g_xr_watching = false;
+		pthread_mutex_unlock(&g_xr_mx);
+		if (said) port_logf(DIATOM_LOG_WARN, "audio: %s", line);
+	} while (open);
+	return NULL;
+}
+
+static void xr_alsa_error(const char *file, int line, const char *fn, int err,
+                          const char *fmt, ...)
+{
+	char msg[256], said[128];
+	bool any, start = false;
+	pthread_t t;
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(msg, sizeof msg, fmt, ap);
+	va_end(ap);
+	if (strcmp(msg, "underrun occurred")) {
+		fprintf(stderr, "ALSA lib %s:%i:(%s) %s", file, line, fn, msg);
+		if (err) fprintf(stderr, ": %s", g_xr_strerror ? g_xr_strerror(err) : strerror(-err));
+		fputc('\n', stderr);
+		return;
+	}
+	pthread_mutex_lock(&g_xr_mx);
+	any = xrun_hit(&g_xr, g_xr_sink, xr_now_ms(), said, sizeof said);
+	if (!g_xr_watching) g_xr_watching = start = true;
+	pthread_mutex_unlock(&g_xr_mx);
+	if (any) port_logf(DIATOM_LOG_WARN, "audio: %s", said);
+	if (start) {
+		if (pthread_create(&t, NULL, xr_watch, NULL) == 0) {
+			pthread_detach(t);
+		} else {
+			pthread_mutex_lock(&g_xr_mx);
+			g_xr_watching = false;
+			pthread_mutex_unlock(&g_xr_mx);
+		}
+	}
+}
+
+/* The handler set, once, before SDL first opens a device; and the burst on
+ * the device closed said, with the next one's name, at every open. Without a
+ * libasound to find it does nothing, and alsa-lib's lines stay as they were. */
+static void xr_sink(const char *name)
+{
+	static bool tried;
+	char line[128];
+	bool said;
+
+	if (!tried) {
+		void *lib = dlopen("libasound.so.2", RTLD_NOW);
+		int (*set)(xr_alsa_err) = lib ? (int (*)(xr_alsa_err))dlsym(lib, "snd_lib_error_set_handler")
+		                              : NULL;
+
+		tried = true;
+		if (lib) g_xr_strerror = (const char *(*)(int))dlsym(lib, "snd_strerror");
+		if (set) set(xr_alsa_error);
+	}
+	pthread_mutex_lock(&g_xr_mx);
+	said = xrun_say(&g_xr, line, sizeof line);
+	snprintf(g_xr_sink, sizeof g_xr_sink, "%s", name && *name ? name : "");
+	pthread_mutex_unlock(&g_xr_mx);
+	if (said) port_logf(DIATOM_LOG_WARN, "audio: %s", line);
+}
+
 /* ---------- audio, as on the Brick ------------------------------------------ */
 
 static bool audio_open(const char *name)
@@ -1019,6 +1114,7 @@ static bool audio_open(const char *name)
 	SDL_AudioSpec want, have;
 
 	if (g_audio) { SDL_CloseAudioDevice(g_audio); g_audio = 0; }
+	xr_sink(name);
 	if (name && *name) setenv("AUDIODEV", name, 1);
 	else               unsetenv("AUDIODEV");
 
@@ -1221,7 +1317,8 @@ static void pad_resync(void)
 	memset(keys, 0, sizeof keys);
 	if (ioctl(g_pad_fd, EVIOCGKEY(sizeof keys), keys) < 0) return;
 	g_buttons = 0;
-	for (i = 0; i < sizeof keymap / sizeof keymap[0]; i++)
+	keymap_ready();
+	for (i = 0; i < keymap_n; i++)
 		if (BIT_IS_SET(keys, keymap[i].code))
 			g_buttons |= DIATOM_BIT(keymap[i].btn);
 }
@@ -1231,9 +1328,9 @@ static void input_open(void)
 {
 	if (g_pad_fd < 0 || g_keys_fd < 0) input_scan();
 	if (g_pad_fd < 0)
-		diatom_port_log(DIATOM_LOG_WARN, "pixel2: no gamepad found; no game input");
+		diatom_port_log(DIATOM_LOG_WARN, RK_PORT ": no gamepad found; no game input");
 	if (g_keys_fd < 0)
-		diatom_port_log(DIATOM_LOG_WARN, "pixel2: no volume keys found");
+		diatom_port_log(DIATOM_LOG_WARN, RK_PORT ": no volume keys found");
 	pad_resync();
 }
 
@@ -1277,7 +1374,8 @@ void diatom_port_input_poll(void)
 			if (ev[i].type != EV_KEY || ev[i].value == 2) continue;
 			if (g_input_debug)
 				port_logf(DIATOM_LOG_DEBUG, "key %d -> %d", ev[i].code, ev[i].value);
-			for (k = 0; k < sizeof keymap / sizeof keymap[0]; k++) {
+			keymap_ready();
+			for (k = 0; k < keymap_n; k++) {
 				if (keymap[k].code != ev[i].code) continue;
 				if (ev[i].value) {
 					g_buttons |= DIATOM_BIT(keymap[k].btn);
@@ -1502,10 +1600,12 @@ static const diatom_power_profile PX2_POWER = {
 	.clock = {
 		{ DIATOM_CPUFREQ "scaling_max_freq", { NULL, "1008000", "816000" },
 		  DIATOM_CPUFREQ "cpuinfo_max_freq" },
+#if RK_DMC
 		{ "/sys/class/devfreq/dmc/max_freq", { "0", "0", "328000000" }, NULL },
+#endif
 		{ "/sys/class/devfreq/ff400000.gpu/max_freq", { "0", "300000000", "200000000" }, NULL },
 	},
-	.n = 3,
+	.n = 2 + RK_DMC,
 	.gpu_floor = "/sys/class/devfreq/ff400000.gpu/min_freq",
 	.gpu_floor_top = "520000000",
 };
@@ -1523,10 +1623,12 @@ static const diatom_power_profile PX2_POWER_STEADY = {
 	.clock = {
 		{ DIATOM_CPUFREQ "scaling_max_freq", { NULL, "1008000", "816000" },
 		  DIATOM_CPUFREQ "cpuinfo_max_freq" },
+#if RK_DMC
 		{ "/sys/class/devfreq/dmc/max_freq", { "0", "0", "0" }, NULL },
+#endif
 		{ "/sys/class/devfreq/ff400000.gpu/max_freq", { "0", "300000000", "200000000" }, NULL },
 	},
-	.n = 3,
+	.n = 2 + RK_DMC,
 	.gpu_floor = "/sys/class/devfreq/ff400000.gpu/min_freq",
 	.gpu_floor_top = "520000000",
 };
@@ -1538,7 +1640,7 @@ void diatom_port_fast_clock(bool cpu, bool gpu)
 
 	if (!diatom_cpufreq_hold_top(cpu) && !said) {
 		said = true;
-		diatom_port_log(DIATOM_LOG_WARN, "pixel2: could not set the CPU's lowest clock");
+		diatom_port_log(DIATOM_LOG_WARN, RK_PORT ": could not set the CPU's lowest clock");
 	}
 	/* And the GPU's floor at its top step, for the same reason (see
 	 * diatom_port.h); 0 is no floor, the governor's again. The first call
@@ -1547,7 +1649,7 @@ void diatom_port_fast_clock(bool cpu, bool gpu)
 	if (gpu_held != (int)gpu) {
 		gpu_held = gpu;
 		if (!diatom_power_hold_gpu(&PX2_POWER, gpu))
-			diatom_port_log(DIATOM_LOG_WARN, "pixel2: could not set the GPU's lowest clock");
+			diatom_port_log(DIATOM_LOG_WARN, RK_PORT ": could not set the GPU's lowest clock");
 	}
 }
 
@@ -1560,7 +1662,7 @@ void diatom_port_power(int level)
 	if (!diatom_power_say(&g_power_memo,
 	                      access(PX2_STEADY_MEMORY, F_OK) == 0 || access(PX2_STEADY_MEMORY_BOOT, F_OK) == 0
 	                      ? &PX2_POWER_STEADY : &PX2_POWER, level))
-		diatom_port_log(DIATOM_LOG_WARN, "pixel2: could not set every clock ceiling");
+		diatom_port_log(DIATOM_LOG_WARN, RK_PORT ": could not set every clock ceiling");
 }
 
 void diatom_port_power_invalidate(void) { diatom_power_forget(&g_power_memo); }
@@ -1621,7 +1723,7 @@ bool diatom_port_init(diatom_port_caps *out)
 	drmDropMaster(g_drm_fd);
 
 	if (!kms_find()) {
-		diatom_port_log(DIATOM_LOG_ERROR, "pixel2: no connected panel");
+		diatom_port_log(DIATOM_LOG_ERROR, RK_PORT ": no connected panel");
 		return false;
 	}
 	g_panel_w = g_mode.hdisplay;
@@ -1632,7 +1734,7 @@ bool diatom_port_init(diatom_port_caps *out)
 	g_surface_h = g_turned ? g_panel_w : g_panel_h;
 
 	g_gbm = gbm_create_device(g_drm_fd);
-	if (!g_gbm) { diatom_port_log(DIATOM_LOG_ERROR, "pixel2: no GBM device"); return false; }
+	if (!g_gbm) { diatom_port_log(DIATOM_LOG_ERROR, RK_PORT ": no GBM device"); return false; }
 
 	/* g_idle on the monotonic clock, before the thread exists, for the one
 	 * timed wait on it (gpu_target's): the wall clock here has jumped by
@@ -1647,7 +1749,7 @@ bool diatom_port_init(diatom_port_caps *out)
 		pthread_condattr_destroy(&ca);
 	}
 	if (pthread_create(&g_thread, NULL, present_thread, NULL) != 0) {
-		diatom_port_log(DIATOM_LOG_ERROR, "pixel2: no presenting thread");
+		diatom_port_log(DIATOM_LOG_ERROR, RK_PORT ": no presenting thread");
 		return false;
 	}
 	pthread_mutex_lock(&g_mx);
@@ -1671,7 +1773,7 @@ bool diatom_port_init(diatom_port_caps *out)
 	 * game; see diatom_port_audio_start. */
 
 	port_logf(DIATOM_LOG_INFO,
-	          "pixel2: panel %dx%d%s, surface %dx%d, crtc %u, audio %d Hz, pad %s, rumble %s",
+	          RK_PORT ": panel %dx%d%s, surface %dx%d, crtc %u, audio %d Hz, pad %s, rumble %s",
 	          g_panel_w, g_panel_h, g_turned ? " (turned)" : "",
 	          g_surface_w, g_surface_h, g_crtc_id, AUDIO_RATE,
 	          g_pad_fd >= 0 ? "yes" : "none", out->rumble ? "yes" : "none");

@@ -451,8 +451,9 @@ static void check_fresh(void)
 
 static volatile int g_light = -1, g_lights_seen;
 
-static void fake_backlight(bool on)
+static void fake_backlight(bool on, const char *why)
 {
+	(void)why;
 	g_light = on;
 	g_lights_seen++;
 }
