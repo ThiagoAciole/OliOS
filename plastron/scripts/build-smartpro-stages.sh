@@ -14,7 +14,7 @@
 #
 #   docker run --rm -v plastron-work:/work:ro -v "$PWD/plastron:/src:ro" \
 #     -v BASE_DIR:/in:ro -v OUT_DIR:/out plastron-builder \
-#     sh /src/scripts/build-smartpro-stages.sh BASE.img NAME [--ramlog]
+#     sh /src/scripts/build-smartpro-stages.sh BASE.img NAME [--ramlog [--kernel]]
 #
 # BASE.img, in BASE_DIR, uncompressed: the Smart Pro card to mark, with the
 # boot loader to test at 128 KiB. Out: NAME.img.xz and NAME.img.xz.sha256 in
@@ -28,6 +28,13 @@
 # smartpro-kernel's build, which has to be the card's kernel: its Image is
 # checked against the card's a/Image byte for byte. zy-ramlog-map.txt on the
 # card says where in each zy-ram-N.bin the log is: ramlog.py read decodes it.
+#
+# --ramlog --kernel: the same, for a kernel under test. Slot a gets make
+# smartpro-kernel's Image, its Image.lz4 (as board/brick/post-image.sh packs
+# it) and its smartpro.dtb in place of the card's, and boot.scr keeps the
+# framebuffer's turn by the G2D (boot-marks.py --keep-turn). The card's own
+# Image.lz4 is packed again from its Image first, to show the packing is the
+# release's.
 set -eu
 STAGES=/src/buildroot/board/smartpro/stages
 HOST=/work/output-brick/host
@@ -35,6 +42,9 @@ HOST=/work/output-brick/host
 IN=/in/$1
 NAME=$2
 RAMLOG=${3:-}
+NEWKERNEL=${4:-}
+[ -z "$NEWKERNEL" ] || [ "$RAMLOG $NEWKERNEL" = "--ramlog --kernel" ] ||
+	{ echo "build-smartpro-stages: $NEWKERNEL only after --ramlog" >&2; exit 2; }
 KERNEL=/work/smartpro-kernel
 # The kernel's place, U-Boot's kernel_addr_r, where booti leaves it
 KERNEL_ADDR=0x40080000
@@ -73,13 +83,26 @@ if [ "$RAMLOG" = --ramlog ]; then
 	. /src/scripts/lock.sh
 	plastron_lock "$KERNEL" -s
 	$M ::a/Image "$T/Image.card"
-	cmp "$T/Image.card" "$KERNEL/images/Image" ||
-		{ echo "the card's kernel is not $KERNEL's: its System.map would lie" >&2; exit 1; }
+	if [ "$NEWKERNEL" = --kernel ]; then
+		$M ::a/Image.lz4 "$T/Image.lz4.card"
+		"$HOST/bin/lz4" -9 -f -q --no-frame-crc "$T/Image.card" "$T/Image.lz4.repack"
+		cmp "$T/Image.lz4.card" "$T/Image.lz4.repack" ||
+			{ echo "the card's Image.lz4 is not its Image packed as the release packs it" >&2; exit 1; }
+		"$HOST/bin/lz4" -9 -f -q --no-frame-crc "$KERNEL/images/Image" "$T/Image.lz4"
+		for f in Image smartpro.dtb; do cp "$KERNEL/images/$f" "$T/$f"; done
+		touch -d "@$SOURCE_DATE_EPOCH" "$T/Image" "$T/Image.lz4" "$T/smartpro.dtb"
+		for f in Image Image.lz4 smartpro.dtb; do $M -o "$T/$f" ::a/$f; done
+		strings "$T/Image" | grep -m1 "^Linux version" | sed 's/^/slot a: /'
+	else
+		cmp "$T/Image.card" "$KERNEL/images/Image" ||
+			{ echo "the card's kernel is not $KERNEL's: its System.map would lie" >&2; exit 1; }
+	fi
 	python3 -I "$STAGES/ramlog.py" map "$KERNEL/out/System.map" "$KERNEL/out/.config" \
 		$KERNEL_ADDR > "$T/zy-ramlog-map.txt"
 	cat "$T/zy-ramlog-map.txt"
 	python3 -I "$STAGES/boot-marks.py" "$T/boot.cmd.card" "$T/boot.cmd" --ramlog \
-		"$(sed -n 's/^base=//p' "$T/zy-ramlog-map.txt")" "$(sed -n 's/^size=//p' "$T/zy-ramlog-map.txt")"
+		"$(sed -n 's/^base=//p' "$T/zy-ramlog-map.txt")" "$(sed -n 's/^size=//p' "$T/zy-ramlog-map.txt")" \
+		${NEWKERNEL:+--keep-turn}
 	touch -d "@$SOURCE_DATE_EPOCH" "$T/zy-ramlog-map.txt"
 	$M "$T/zy-ramlog-map.txt" ::zy-ramlog-map.txt
 else

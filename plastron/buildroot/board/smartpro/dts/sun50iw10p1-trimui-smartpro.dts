@@ -6,10 +6,11 @@
  * values where TrimUI's tree for it (firmware 1.1.1) has others: the
  * panel's mode (720x1280 at 69 MHz, four lanes), fb0 at 1280x720 turned onto
  * it by the G2D (disp_rotation_used, degree0 3 = 270 degrees, as TrimUI's
- * kernel turns it), its battery (5000 mAh and its own table), no Type-C
- * detection on the USB input, the CPU's trip points (70, 80, 110 C) and the
- * headphone detect case. Its buttons and sticks are two serial halves on
- * uart3 and uart4 (PD15, PD19), read from userspace (ZyperOS's sppad).
+ * kernel turns it) and the G2D's own node, its battery (5000 mAh and its own
+ * table), no Type-C detection on the USB input, the CPU's trip points (70,
+ * 80, 110 C) and the headphone detect case. Its buttons and sticks are two
+ * serial halves on uart3 and uart4 (PD15, PD19), read from userspace
+ * (ZyperOS's sppad).
  * Written by plastron's scripts/make-smartpro-dts.py from the Brick's.
  *
  * What follows is the Brick's note on how its tree was made.
@@ -3280,6 +3281,16 @@
 			pinctrl-1 = <&dsi4lane_pins_b>;
 			lcd_bl_en = <0x45 0x07 0x12 0x01 0x01 0x00 0x03 0x01>;
 			phandle = <0x192>;
+		};
+
+		g2d: g2d@06480000 {
+			compatible = "allwinner,sunxi-g2d";
+			reg = <0x00 0x6480000 0x00 0x3ffff>;
+			interrupts = <0x00 0x5b 0x04>;
+			clocks = <&clk_g2d>;
+			iommus = <&mmu_aw 0x05 0x01>;
+			status = "okay";
+			phandle = <0x194>;
 		};
 
 

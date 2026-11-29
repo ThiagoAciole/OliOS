@@ -2,7 +2,7 @@
 """The stage card's boot.cmd: a Smart Pro card's own boot.cmd (the text of its
 boot.scr) with U-Boot's stage marks, for scripts/build-smartpro-stages.sh.
 
-    boot-marks.py IN OUT [--ramlog BASE SIZE]
+    boot-marks.py IN OUT [--ramlog BASE SIZE [--keep-turn]]
 
 Each mark is a few lines of text, written with env export (which also sets
 filesize to their length) and fatwrite, to a file of its own on the card's
@@ -47,11 +47,13 @@ the device tree (it stops the watchdog at its probe), and so is the
 framebuffer's turn by the G2D (disp_rotation_used 0): with it, fb_init asks
 the G2D driver for a rotation before that driver's probe (the G2D comes
 later in the link order), and on the first card every start's log ended
-there, at "no boot_fb0". The watchdog is armed at its longest, 16 s, right
-before booti: a kernel that stops anywhere before rdinit (which stops the
-watchdog first) resets the handheld. The eighth start powers it off
-(zy-0-off.txt); when U-Boot's poweroff returns, as it did on the first card,
-it waits there for the power button instead of booting again.
+there, at "no boot_fb0". With --keep-turn the turn stays, for a kernel whose
+G2D probes before the display driver (the kernel under test then). The
+watchdog is armed at its longest, 16 s, right before booti: a kernel that
+stops anywhere before rdinit (which stops the watchdog first) resets the
+handheld. The eighth start powers it off (zy-0-off.txt); when U-Boot's
+poweroff returns, as it did on the first card, it waits there for the power
+button instead of booting again.
 """
 import sys
 
@@ -191,6 +193,7 @@ def main():
     if text.endswith("\0"):
         text = text.rstrip("\0")
     ramlog = sys.argv[3:5] if sys.argv[3:4] == ["--ramlog"] else None
+    keep_turn = sys.argv[6:7] == ["--keep-turn"]
     head = HEAD
     if ramlog:
         base, size = sys.argv[4], sys.argv[5]
@@ -208,7 +211,7 @@ def main():
         text = once(text, line, line
                     + '\tsetenv bootargs "${bootargs} panic=5 initcall_debug"\n'
                     + f"\tfdt set /soc@03000000/watchdog@{WDT[2:]} status disabled\n"
-                    + f'\tfdt set {DISP} disp_rotation_used "<0>"\n')
+                    + ("" if keep_turn else f'\tfdt set {DISP} disp_rotation_used "<0>"\n'))
         booti = booti.replace(BOOTI, wdt_arm("\t", "0xb1") + BOOTI)
     text = once(text, BOOTI, booti)
     open(sys.argv[2], "w").write(text)
