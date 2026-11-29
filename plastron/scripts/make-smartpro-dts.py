@@ -2,7 +2,8 @@
 Brick's (board/brick/dts) and TrimUI's own Smart Pro tree, taking from
 TrimUI's only the values where the two boards differ: the battery, the USB
 input's Type-C detection, the headphone detect case, the panel's mode, fb0
-and its turn, the G2D that turns it, and the CPU's trip points. TrimUI's
+and its turn, the G2D that turns it, the CPU's trip points, and the
+serial ports of its buttons' two halves (uart3, uart4). TrimUI's
 tree is the builder's own copy, never in this repository: its sunxi.fex from
 the firmware image, decompiled and sorted (dtc -s -I dtb -O dts).
 
@@ -74,6 +75,42 @@ out=(out[:b]+"\n\n\t\tg2d: g2d@06480000 {\n"
          ("status", g["status"]), ("phandle", g["phandle"])))
      +"\t\t};"+out[b:])
 print("g2d:", g["reg"], g["interrupts"], g["iommus"])
+# The two serial ports of the halves' controllers, uart3 (PD15, the right
+# half) and uart4 (PD19, the left), which the Brick's tree left out (its
+# buttons are GPIOs, PD15 and PD19 among them) and sppad reads as /dev/ttyS3
+# and /dev/ttyS4: TrimUI's nodes, after uart1, with the Brick's labels for
+# their clocks and pins (the same phandles in both trees), and their serialN
+# aliases, without which Allwinner's driver gives a port no line and fails
+# its probe (of_alias_get_id in sw_uart_probe)
+after="uart@05000400"
+for n,base,irq,clk,pins in ((3,"05000c00","0x03","0x31","0x32"),(4,"05001000","0x04","0x34","0x35")):
+    u=props(sp,"uart@"+base)
+    sleep="0x%02x" % (int(pins,16)+1)
+    want={"reg": "<0x00 0x%x 0x00 0x400>" % int(base,16), "interrupts": "<0x00 %s 0x04>" % irq,
+          "clocks": "<%s>" % clk, "pinctrl-0": "<%s>" % pins, "pinctrl-1": "<%s>" % sleep,
+          "status": '"okay"', "uart%d_port" % n: "<0x%02x>" % n, "uart%d_type" % n: "<0x04>"}
+    assert all(u[k]==v for k,v in want.items()), (n,u)
+    # The Brick's labels name the same clock and pins as TrimUI's phandles
+    for name,ph in (("uart%d" % n, clk), ("uart%d@0" % n, pins), ("uart%d@1" % n, sleep)):
+        x,y=node(out,name); assert "phandle = <%s>;" % ph in out[x:y], (name,ph)
+    assert "uart@"+base not in out and "phandle = %s;" % u["phandle"] not in out
+    x,y=node(out,after); y+=1
+    assert out[y-1]==";"
+    out=(out[:y]+"\n\n\t\tuart%d: uart@%s {\n" % (n,base)
+         +"".join("\t\t\t%s = %s;\n" % kv for kv in (
+             ("compatible", u["compatible"]), ("device_type", u["device_type"]), ("reg", u["reg"]),
+             ("interrupts", u["interrupts"]), ("clocks", "<&clk_uart%d>" % n),
+             ("pinctrl-names", '"default\\0sleep"'),
+             ("pinctrl-0", "<&uart%d_pins_a>" % n), ("pinctrl-1", "<&uart%d_pins_b>" % n),
+             ("uart%d_port" % n, u["uart%d_port" % n]), ("uart%d_type" % n, u["uart%d_type" % n]),
+             ("status", u["status"]), ("phandle", u["phandle"])))
+         +"\t\t};"+out[y:])
+    after="uart@"+base
+    x,y=node(out,"aliases")
+    m=list(re.finditer(r"^(\t+)serial\d = [^;]*;$", out[x:y], flags=re.M))[-1]
+    path="/soc@03000000/uart@"+base
+    out=out[:x+m.end()]+'\n%sserial%d = "%s\\0%s";' % (m.group(1),n,path,path)+out[x+m.end():]
+    print("uart%d:" % n, u["reg"], u["interrupts"], u["phandle"])
 for name in ("trip-point@0","trip-point@1","cpu_crit@0"):
     v=props(sp,name)["temperature"]; set_in(name, {"temperature": v}); print(name, v)
 head='''/*

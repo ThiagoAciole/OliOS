@@ -75,6 +75,22 @@ grep -q '/usr/lib/zyperos/sppad' "$T/sp" && grep -q 'gpio107' "$T/sp" && ! grep 
 	ok "the start script: on a Smart Pro, GPIO 107 and sppad, no brick-pad" ||
 	bad "the start script's Smart Pro branch does not start sppad alone"
 
+# 5b. The halves' serial ports in its device tree, where sppad reads them
+# (tools/sppad.c: the right half on /dev/ttyS3, the left on /dev/ttyS4):
+# uart3 and uart4 on, and their serial3 and serial4 aliases, without which
+# Allwinner's driver fails their probe and the ports never appear (the
+# Brick's tree has neither: its buttons are GPIOs)
+DT=$B/board/smartpro/dts/sun50iw10p1-trimui-smartpro.dts
+uarts=0
+for u in 3:05000c00 4:05001000; do
+	n=${u%%:*} base=${u#*:}
+	grep -q "^		serial$n = \"/soc@03000000/uart@$base\\\\0" "$DT" &&
+		awk -v h="uart$n: uart@$base {" 'index($0, h) { on = 1 } on && /status = "okay";/ { ok = 1 } on && /^\t\t};/ { exit } END { exit !ok }' "$DT" &&
+		grep -q "\"/dev/ttyS$n\"" tools/sppad.c && uarts=$((uarts + 1))
+done
+[ "$uarts" = 2 ] && ok "the device tree: uart3 and uart4 on, aliased serial3 and serial4, the ports sppad reads" ||
+	bad "the device tree lacks uart3 or uart4 (on, with its serialN alias) for sppad's ports"
+
 # 6. Its part of the card script: the Brick's, which takes its folder from the
 # system's device line (tools/launch-start-check.sh runs it as the Smart Pro)
 cmp -s sd/brick/device.sh sd/smartpro/device.sh && grep -q '^smartpro) DEVICE_ID=smartpro ;;$' sd/brick/device.sh &&
