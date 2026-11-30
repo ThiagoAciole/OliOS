@@ -14,7 +14,7 @@
 #
 #   docker run --rm -v plastron-work:/work:ro -v "$PWD/plastron:/src:ro" \
 #     -v BASE_DIR:/in:ro -v OUT_DIR:/out plastron-builder \
-#     sh /src/scripts/build-smartpro-stages.sh BASE.img NAME [--ramlog [--kernel]]
+#     sh /src/scripts/build-smartpro-stages.sh BASE.img NAME [--ramlog] [--kernel]
 #
 # BASE.img, in BASE_DIR, uncompressed: the Smart Pro card to mark, with the
 # boot loader to test at 128 KiB. Out: NAME.img.xz and NAME.img.xz.sha256 in
@@ -35,16 +35,28 @@
 # framebuffer's turn by the G2D (boot-marks.py --keep-turn). The card's own
 # Image.lz4 is packed again from its Image first, to show the packing is the
 # release's.
+#
+# --kernel alone: the plain stage card with that kernel. Slot a gets the
+# Image, Image.lz4 and smartpro.dtb as with --ramlog --kernel, and boot.scr
+# gets the marks and nothing else: no start count, no reset tests, no
+# watchdog and no power-off after the 7th start. A card a tester keeps using
+# (the pads cards) is this one: the RAM-log card's count turned their Smart
+# Pro off at every start from the 8th on, until the card was written again.
 set -eu
 STAGES=/src/buildroot/board/smartpro/stages
 HOST=/work/output-brick/host
 [ -x "$HOST/bin/aarch64-linux-gcc" ] || HOST=/work/release-output-smartpro/host
 IN=/in/$1
 NAME=$2
-RAMLOG=${3:-}
-NEWKERNEL=${4:-}
-[ -z "$NEWKERNEL" ] || [ "$RAMLOG $NEWKERNEL" = "--ramlog --kernel" ] ||
-	{ echo "build-smartpro-stages: $NEWKERNEL only after --ramlog" >&2; exit 2; }
+RAMLOG=
+NEWKERNEL=
+for a in ${3:-} ${4:-}; do
+	case $a in
+	--ramlog) RAMLOG=$a ;;
+	--kernel) NEWKERNEL=$a ;;
+	*) echo "build-smartpro-stages: $a? (--ramlog, --kernel)" >&2; exit 2 ;;
+	esac
+done
 KERNEL=/work/smartpro-kernel
 # The kernel's place, U-Boot's kernel_addr_r, where booti leaves it
 KERNEL_ADDR=0x40080000
@@ -79,24 +91,26 @@ M="$HOST/bin/mcopy -i $T/boot.vfat"
 # boot.scr: the card's own script with the marks
 $M ::boot.scr "$T/boot.scr.card"
 dd if="$T/boot.scr.card" of="$T/boot.cmd.card" bs=72 skip=1 status=none
-if [ "$RAMLOG" = --ramlog ]; then
+if [ -n "$RAMLOG$NEWKERNEL" ]; then
 	. /src/scripts/lock.sh
 	plastron_lock "$KERNEL" -s
 	$M ::a/Image "$T/Image.card"
-	if [ "$NEWKERNEL" = --kernel ]; then
-		$M ::a/Image.lz4 "$T/Image.lz4.card"
-		"$HOST/bin/lz4" -9 -f -q --no-frame-crc "$T/Image.card" "$T/Image.lz4.repack"
-		cmp "$T/Image.lz4.card" "$T/Image.lz4.repack" ||
-			{ echo "the card's Image.lz4 is not its Image packed as the release packs it" >&2; exit 1; }
-		"$HOST/bin/lz4" -9 -f -q --no-frame-crc "$KERNEL/images/Image" "$T/Image.lz4"
-		for f in Image smartpro.dtb; do cp "$KERNEL/images/$f" "$T/$f"; done
-		touch -d "@$SOURCE_DATE_EPOCH" "$T/Image" "$T/Image.lz4" "$T/smartpro.dtb"
-		for f in Image Image.lz4 smartpro.dtb; do $M -o "$T/$f" ::a/$f; done
-		strings "$T/Image" | grep -m1 "^Linux version" | sed 's/^/slot a: /'
-	else
-		cmp "$T/Image.card" "$KERNEL/images/Image" ||
-			{ echo "the card's kernel is not $KERNEL's: its System.map would lie" >&2; exit 1; }
-	fi
+fi
+if [ "$NEWKERNEL" = --kernel ]; then
+	$M ::a/Image.lz4 "$T/Image.lz4.card"
+	"$HOST/bin/lz4" -9 -f -q --no-frame-crc "$T/Image.card" "$T/Image.lz4.repack"
+	cmp "$T/Image.lz4.card" "$T/Image.lz4.repack" ||
+		{ echo "the card's Image.lz4 is not its Image packed as the release packs it" >&2; exit 1; }
+	"$HOST/bin/lz4" -9 -f -q --no-frame-crc "$KERNEL/images/Image" "$T/Image.lz4"
+	for f in Image smartpro.dtb; do cp "$KERNEL/images/$f" "$T/$f"; done
+	touch -d "@$SOURCE_DATE_EPOCH" "$T/Image" "$T/Image.lz4" "$T/smartpro.dtb"
+	for f in Image Image.lz4 smartpro.dtb; do $M -o "$T/$f" ::a/$f; done
+	strings "$T/Image" | grep -m1 "^Linux version" | sed 's/^/slot a: /'
+elif [ "$RAMLOG" = --ramlog ]; then
+	cmp "$T/Image.card" "$KERNEL/images/Image" ||
+		{ echo "the card's kernel is not $KERNEL's: its System.map would lie" >&2; exit 1; }
+fi
+if [ "$RAMLOG" = --ramlog ]; then
 	python3 -I "$STAGES/ramlog.py" map "$KERNEL/out/System.map" "$KERNEL/out/.config" \
 		$KERNEL_ADDR > "$T/zy-ramlog-map.txt"
 	cat "$T/zy-ramlog-map.txt"
