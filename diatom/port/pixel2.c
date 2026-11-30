@@ -48,7 +48,9 @@
  * driver, /sys/class/devfreq/dmc. Not on the R36S (RK_DMC 0), whose device
  * tree leaves the DMC off and its DDR at the loader's rate: with the ceiling
  * in its steps, every level's write failed there, and its log said "could
- * not set every clock ceiling" at each one (Tarik's R36S, 2026-11-28). */
+ * not set every clock ceiling" at each one (Tarik's R36S, 2026-11-28). On a
+ * Pixel 2 whose device tree leaves it off too (a test card), the step is
+ * skipped at run time (if_there, port_power.h). */
 #ifndef RK_DMC
 #define RK_DMC 1
 #endif
@@ -1599,11 +1601,11 @@ bool diatom_port_mute_get(void) { return g_muted; }
 static const diatom_power_profile PX2_POWER = {
 	.clock = {
 		{ DIATOM_CPUFREQ "scaling_max_freq", { NULL, "1008000", "816000" },
-		  DIATOM_CPUFREQ "cpuinfo_max_freq" },
+		  DIATOM_CPUFREQ "cpuinfo_max_freq", false },
 #if RK_DMC
-		{ "/sys/class/devfreq/dmc/max_freq", { "0", "0", "328000000" }, NULL },
+		{ "/sys/class/devfreq/dmc/max_freq", { "0", "0", "328000000" }, NULL, true },
 #endif
-		{ "/sys/class/devfreq/ff400000.gpu/max_freq", { "0", "300000000", "200000000" }, NULL },
+		{ "/sys/class/devfreq/ff400000.gpu/max_freq", { "0", "300000000", "200000000" }, NULL, false },
 	},
 	.n = 2 + RK_DMC,
 	.gpu_floor = "/sys/class/devfreq/ff400000.gpu/min_freq",
@@ -1622,11 +1624,11 @@ static const diatom_power_profile PX2_POWER = {
 static const diatom_power_profile PX2_POWER_STEADY = {
 	.clock = {
 		{ DIATOM_CPUFREQ "scaling_max_freq", { NULL, "1008000", "816000" },
-		  DIATOM_CPUFREQ "cpuinfo_max_freq" },
+		  DIATOM_CPUFREQ "cpuinfo_max_freq", false },
 #if RK_DMC
-		{ "/sys/class/devfreq/dmc/max_freq", { "0", "0", "0" }, NULL },
+		{ "/sys/class/devfreq/dmc/max_freq", { "0", "0", "0" }, NULL, true },
 #endif
-		{ "/sys/class/devfreq/ff400000.gpu/max_freq", { "0", "300000000", "200000000" }, NULL },
+		{ "/sys/class/devfreq/ff400000.gpu/max_freq", { "0", "300000000", "200000000" }, NULL, false },
 	},
 	.n = 2 + RK_DMC,
 	.gpu_floor = "/sys/class/devfreq/ff400000.gpu/min_freq",

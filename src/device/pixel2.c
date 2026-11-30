@@ -2373,6 +2373,10 @@ static void ram_apply(void)
 	const char *v;
 	pthread_t t;
 
+	/* Not on a DDR with no devfreq (the R36S's device tree, or a Pixel 2
+	 * test card's, leaves the DMC off): no ceiling to set, so no writer
+	 * thread and no write that can only fail */
+	if (access(DMC_MAX, F_OK) != 0) return;
 	snprintf(steady, sizeof steady, "%s/steady-memory", P_USERDATA);
 	v = ram_still && !ram_for_sound && access(steady, F_OK) != 0 &&
 	    access("/run/zyperos-steady-memory", F_OK) != 0 ? RAM_SLOW : RAM_FULL;

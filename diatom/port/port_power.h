@@ -20,11 +20,16 @@
 
 /* A ceiling: the file, its value at each level (DIATOM_POWER_FULL, _MEDIUM,
  * _LIGHT), and for a value of NULL the file whose value is copied into it
- * instead (the CPU's cpuinfo_max_freq, its own top, for full power) */
+ * instead (the CPU's cpuinfo_max_freq, its own top, for full power).
+ * `if_there` for a part the device tree may leave off, so that its file may
+ * not exist at all (the RK3326's DMC, /sys/class/devfreq/dmc): no file is no
+ * ceiling to set, not a failed write. A file that is there and refuses the
+ * write still fails. */
 typedef struct {
 	const char *path;
 	const char *at[3];
 	const char *top;
+	bool if_there;
 } diatom_clock;
 
 typedef struct {
@@ -59,6 +64,7 @@ static inline bool diatom_power_set(const diatom_power_profile *p, int level)
 	for (i = 0; i < p->n; i++) {
 		const diatom_clock *c = &p->clock[i];
 
+		if (c->if_there && access(c->path, F_OK) != 0) continue;
 		ok &= c->at[level] ? diatom_sysfs_put(c->path, c->at[level])
 		                   : diatom_cpufreq_copy(c->top, c->path);
 	}

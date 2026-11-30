@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 #include "port_power.h"
 
@@ -59,9 +60,9 @@ int main(void)
 	snprintf(p_floor, sizeof p_floor, "%s/gpu_min_freq", dir);
 	put(p_top, "1296000\n");
 	memset(&p, 0, sizeof p);
-	p.clock[0] = (diatom_clock){ p_cpu, { NULL, "1008000", "816000" }, p_top };
-	p.clock[1] = (diatom_clock){ p_ram, { "0", "0", "328000000" }, NULL };
-	p.clock[2] = (diatom_clock){ p_gpu, { "0", "300000000", "200000000" }, NULL };
+	p.clock[0] = (diatom_clock){ p_cpu, { NULL, "1008000", "816000" }, p_top, false };
+	p.clock[1] = (diatom_clock){ p_ram, { "0", "0", "328000000" }, NULL, false };
+	p.clock[2] = (diatom_clock){ p_gpu, { "0", "300000000", "200000000" }, NULL, false };
 	p.n = 3;
 	p.gpu_floor = p_floor;
 	p.gpu_floor_top = "520000000";
@@ -108,6 +109,23 @@ int main(void)
 	fresh(p_cpu); fresh(p_gpu);
 	ck(!diatom_power_set(&p, DIATOM_POWER_LIGHT), "a ceiling that cannot be written fails the set");
 	ck(is(p_cpu, "816000") && is(p_gpu, "200000000"), "and the others are still written");
+
+	/* The DDR's ceiling on a device tree that leaves the DMC off: no file at
+	 * all, nothing to set, so the level still takes (a Pixel 2 test card
+	 * logged "could not set every clock ceiling" at each one otherwise) */
+	p.clock[1].if_there = true;
+	fresh(p_cpu); fresh(p_gpu);
+	ck(diatom_power_set(&p, DIATOM_POWER_LIGHT), "a ceiling with no file, if there, is nothing to fail");
+	ck(is(p_cpu, "816000") && is(p_gpu, "200000000") && access(p_ram, F_OK) != 0,
+	   "the others written, and no file made for it");
+	fresh(p_ram); fresh(p_cpu); fresh(p_gpu);
+	ck(diatom_power_set(&p, DIATOM_POWER_LIGHT) && is(p_ram, "328000000"),
+	   "and written when its file is there");
+	chmod(p_ram, 0444);
+	if (access(p_ram, W_OK) != 0)
+		ck(!diatom_power_set(&p, DIATOM_POWER_LIGHT), "a file there that refuses the write still fails");
+	unlink(p_ram);
+	p.clock[1].if_there = false;
 
 	fresh(p_floor);
 	ck(diatom_power_hold_gpu(&p, true) && is(p_floor, "520000000"), "the GPU's floor held at its top");

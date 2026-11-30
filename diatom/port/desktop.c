@@ -1057,8 +1057,8 @@ static const diatom_power_profile *power_test(void)
 		known = dir && dir[0] &&
 		        snprintf(g_power_ram, sizeof g_power_ram, "%s/ram_max_freq", dir) < (int)sizeof g_power_ram &&
 		        snprintf(g_power_gpu, sizeof g_power_gpu, "%s/gpu_max_freq", dir) < (int)sizeof g_power_gpu;
-		g_power_test.clock[0] = (diatom_clock){ g_power_ram, { "0", "0", "328000000" }, NULL };
-		g_power_test.clock[1] = (diatom_clock){ g_power_gpu, { "0", "300000000", "200000000" }, NULL };
+		g_power_test.clock[0] = (diatom_clock){ g_power_ram, { "0", "0", "328000000" }, NULL, false };
+		g_power_test.clock[1] = (diatom_clock){ g_power_gpu, { "0", "300000000", "200000000" }, NULL, false };
 		g_power_test.n = 2;
 	}
 	return known ? &g_power_test : NULL;
