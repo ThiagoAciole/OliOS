@@ -312,6 +312,23 @@ int wifi_scan(wifi_net *out, int max)
  * Double-forked so the child is reparented to init and there is no zombie to
  * reap, because nothing here is going to come back and wait for it. */
 static bool g_dhcp_asked;   /* a lease has been requested for this join */
+/* When this association was first seen with no address (CLOCK_MONOTONIC ms),
+ * 0 for not yet */
+static long long g_bare_since;
+/* How long an association may stay with no address before the launcher asks
+ * for a lease itself. At a start, launch.sh's wifi_on (each device.sh) starts
+ * a client within a second of the same COMPLETED: asking at once, both saw no
+ * PID file and both started one (a Smart Pro's log, 2026-11-30, two leases
+ * on wlan0 at 8.613 s). Its client's PID file is up long before this. */
+#define DHCP_GRACE_MS 3000
+
+static long long mono_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
 
 #define DHCP_PID "/var/run/udhcpc.wlan0.pid"
 
@@ -403,15 +420,23 @@ wifi_state wifi_status(char *ssid, int ssid_cap, char *ip, int ip_cap)
 
 		if (kv(out, "ip_address", addr, sizeof addr) && addr[0]) {
 			g_dhcp_asked = false;  /* armed again for the next association */
+			g_bare_since = 0;
 			return WIFI_CONNECTED;
 		}
 		/* Once per association, not once per poll: this is called from
 		 * menu_build, and a udhcpc per frame would be a fork bomb wearing a
-		 * status query's clothes. */
-		if (!g_dhcp_asked) { g_dhcp_asked = true; dhcp_start(); }
+		 * status query's clothes. And not before DHCP_GRACE_MS, so a client
+		 * someone else just started has written its PID file and
+		 * dhcp_start finds it. */
+		if (!g_bare_since) g_bare_since = mono_ms();
+		if (!g_dhcp_asked && mono_ms() - g_bare_since >= DHCP_GRACE_MS) {
+			g_dhcp_asked = true;
+			dhcp_start();
+		}
 		return WIFI_CONNECTING;
 	}
 	g_dhcp_asked = false;              /* not associated: arm for the next one */
+	g_bare_since = 0;
 	if (!strcmp(state, "SCANNING") || !strcmp(state, "DISCONNECTED") ||
 	    !strcmp(state, "INACTIVE"))   return WIFI_IDLE;
 	return WIFI_CONNECTING;
