@@ -8,8 +8,10 @@
 # reports stay; the launcher's own crash (--launcher RECORD) is a report the
 # same way, once, and touches nothing of the kernel's; a start's marker on the
 # card (ZYSTART) left by a start that lost its RAM before the home is a report
-# too, W when the kernel's line has U-Boot's zyreset=chip. The boot partition
-# is the device's, so not here. Runs with
+# too, W when the kernel's line has U-Boot's zyreset=chip; and on a board
+# with no pstore (the Brick), the session's marker and the PMIC's word: H W
+# after a warm restart, H X after a power-off the PMIC made, nothing for a
+# battery that ran out. The boot partition is the device's, so not here. Runs with
 # the computer's sh; the device's is busybox 1.37's ash.
 set -u
 CRASHLOG=plastron/buildroot/board/px2/rootfs-overlay/usr/sbin/crashlog
@@ -30,7 +32,7 @@ bad() { echo "  FAIL $1"; fails=$((fails + 1)); }
 run() {
 	PSTORE=$T/pstore RCU_PANIC=$T/rcu RUN_REPORT=$T/run-report CRASH_DIR=$T/logs CRASH_KEEP=3 \
 		LASTBOOT=$T/lastboot ZYSTART=$T/card/.plastron/starting.txt CMDLINE=$T/cmdline \
-		ZYSTART_SYNC_PID=$T/sync-pid sh "$CRASHLOG" > "$T/out" 2>&1
+		ZYSTART_SYNC_PID=$T/sync-pid KMSG=$T/kmsg sh "$CRASHLOG" > "$T/out" 2>&1
 	# the marker's sync, in crashlog's background, done before the next step
 	if [ -s "$T/sync-pid" ]; then
 		while kill -0 "$(cat "$T/sync-pid")" 2> /dev/null; do sleep 0.05; done
@@ -251,6 +253,66 @@ printf '[  10.0] zyboot: stage=L1\n[  12.0] reboot: Power down\n' > "$T/pstore/c
 run
 [ "$(reports)" = 0 ] && ok "a marker with a console that ends in a power-off: the console says" ||
 	bad "a report from the marker with the kernel's power-off kept"
+
+echo "a board with no pstore: the session's marker and the PMIC's word (the Brick's)"
+SESS=$T/card/.plastron/session.txt
+brick() {   # the PMIC's two registers
+	SESSION=$SESS PMIC_STATUS="$1" PMIC_OFF_KEY=0x01 PMIC_OFF_LOW=0x08 PMIC_OFF_HEAT=0x80 run
+}
+fresh
+brick "0x01 0x02"
+[ -f "$SESS" ] && grep -q '^start=' "$SESS" && ok "every start makes its session's marker too" ||
+	bad "no session's marker: $(cat "$SESS" 2> /dev/null)"
+[ "$(reports)" = 0 ] && ok "a first start says nothing" || bad "a report at a first start"
+grep -q 'power-on status 0x01, power-off status 0x02' "$T/kmsg" 2> /dev/null &&
+	ok "the PMIC's registers said in the kernel's log" || bad "the kernel's log: $(cat "$T/kmsg" 2> /dev/null)"
+rm -f "$MARK" "$SESS"
+brick "0x01 0x02"
+[ "$(reports)" = 0 ] && ok "after a clean stop (both markers gone): nothing" || bad "a report after a clean stop"
+rm -f "$MARK"
+brick "0x00 0x00"
+summary_is_nt "the home reached, then a warm restart (the chip's watchdog)" W H
+r=$(ls "$T/logs"/crash-*.txt 2> /dev/null | head -n 1)
+grep -q "reached ZyperOS's home and ended without" "$r" 2> /dev/null && grep -q "the chip's own reset" "$r" &&
+	ok "the report says the session and the PMIC's word" || bad "the report: $(cat "$r" 2> /dev/null)"
+[ -f "$SESS" ] && [ -f "$MARK" ] && ok "this start's markers made again" || bad "the markers were not made again"
+fresh
+brick "0x01 0x02"
+rm -f "$MARK"
+brick "0x01 0x01"
+summary_is_nt "the home reached, then POWER held until the PMIC turned it off" X H
+r=$(ls "$T/logs"/crash-*.txt 2> /dev/null | head -n 1)
+grep -q "POWER held until the PMIC" "$r" 2> /dev/null && ok "the report says POWER was held" || bad "the report: $(cat "$r" 2> /dev/null)"
+fresh
+brick "0x01 0x02"
+rm -f "$MARK"
+brick "0x01 0x08"
+[ "$(reports)" = 0 ] && [ ! -f "$T/lastboot" ] && ok "a battery that ran out is no crash" ||
+	bad "a report for an empty battery: $(cat "$T/lastboot" 2> /dev/null)"
+fresh
+brick "0x01 0x02"
+printf 'stage=L1\n' >> "$MARK"
+brick "0x00 0x00"
+summary_is_nt "a start that stopped at L1, the PMIC saying a warm restart" W L1
+fresh
+brick "0x01 0x02"
+printf 'stage=L1\n' >> "$MARK"
+brick "0x01 0x80"
+summary_is_nt "a start that stopped at L1, then the PMIC's heat" X L1
+r=$(ls "$T/logs"/crash-*.txt 2> /dev/null | head -n 1)
+grep -q "for the heat" "$r" 2> /dev/null && ok "the report says the heat" || bad "the report: $(cat "$r" 2> /dev/null)"
+fresh
+brick "0x01 0x02"
+rm -f "$MARK"
+brick "junk"
+summary_is_nt "the home reached, no PMIC's word to read" X H
+fresh
+run
+rm -f "$MARK"
+SESSION= run
+[ ! -f "$SESS" ] && [ "$(reports)" = 0 ] && ok "a board with no SESSION makes none and says nothing (the Pixel 2)" ||
+	bad "a session's marker or a report without SESSION"
+grep -q "nothing to report" "$T/kmsg" 2> /dev/null && bad "a battery line without the PMIC" || ok "no PMIC, no PMIC's lines"
 
 [ "$fails" = 0 ] && echo "ok: crashlog keeps a panic's and a reset's report, once, and its summary for the launcher, and the launcher's own report" && exit 0
 exit 1

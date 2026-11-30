@@ -21,10 +21,24 @@
 #include <unistd.h>
 
 #include "../src/device.h"
+#include "../src/i18n.h"
 #include "../src/osdbar.h"
 #include "../src/platform.h"
 
 static int failures;
+
+/* Paths and spawn/i18n that plat_resident_restart reads; unused by the
+ * socket tests below, but linked because resident.c holds the restart. */
+const char *P_ROOT = "/tmp";
+const char *P_CARD = "/tmp";
+lang i18n_lang(void) { return LANG_EN; }
+const char *lang_code(lang l) { (void)l; return "en"; }
+long plat_spawn_detached_pid(char *const argv[], const char *const envkv[],
+                             const char *workdir)
+{
+	(void)argv; (void)envkv; (void)workdir;
+	return -1;
+}
 
 /* What plat_resident_sync_line is given to wait for an answer the fake Diatom sends: it returns
  * as soon as the answer comes, so this is only how long a broken reader keeps the check. 1000 ms
@@ -47,6 +61,7 @@ int  plat_brightness_get(void) { return -1; }
 void plat_brightness_set(int level) { (void)level; }
 int  plat_coreopt_count(const char *tag) { (void)tag; return 0; }
 const char *plat_coreopt(const char *tag, int i) { (void)tag; (void)i; return NULL; }
+void plat_coreopts_invalidate(void) {}
 bool plat_mute_poll(bool own_volume) { (void)own_volume; return false; }
 bool plat_muted(void) { return false; }
 void plat_set_power_pressed(bool on) { (void)on; }

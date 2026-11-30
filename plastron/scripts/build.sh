@@ -16,13 +16,23 @@ BUILDROOT=/work/buildroot-$BUILDROOT_VERSION
 # device tree and launcher.
 FLAVOR=${FLAVOR:-zyperos}
 DEFCONFIG=px2_defconfig
+# FRAGMENTS: the config fragments merged over the defconfig, in order, each
+# a file under buildroot/board/. ZyperOS's on the Pixel 2's system
+# (zyperos/zyperos.config), and the system's part of ports
+# (zyperos/ports.config) for every system whose ZyperOS runs them: the
+# Pixel 2's and the Brick's. Not yet the Smart Pro's, the Brick's system on
+# another handheld, whose ZyperOS carries none of the ports' files so far
+# (its src/device/smartpro_build.c): they come to it together.
+PORTS=zyperos/ports.config
 case $FLAVOR in
-zyperos) OUTPUT=/work/output ;;
-base) OUTPUT=/work/output-base ;;
-brick) OUTPUT=/work/output-brick DEFCONFIG=brick_defconfig ;;
-smartpro) OUTPUT=/work/output-smartpro DEFCONFIG=smartpro_defconfig ;;
-qemu) OUTPUT=/work/output-qemu DEFCONFIG=qemu_defconfig ;;
-r36s) OUTPUT=/work/output-r36s DEFCONFIG=r36s_defconfig ;;
+zyperos) OUTPUT=/work/output FRAGMENTS="zyperos/zyperos.config $PORTS" ;;
+base) OUTPUT=/work/output-base FRAGMENTS= ;;
+brick) OUTPUT=/work/output-brick DEFCONFIG=brick_defconfig FRAGMENTS=$PORTS ;;
+smartpro) OUTPUT=/work/output-smartpro DEFCONFIG=smartpro_defconfig FRAGMENTS= ;;
+qemu) OUTPUT=/work/output-qemu DEFCONFIG=qemu_defconfig
+	FRAGMENTS="zyperos/zyperos.config $PORTS qemu/zyperos-qemu.config" ;;
+r36s) OUTPUT=/work/output-r36s DEFCONFIG=r36s_defconfig
+	FRAGMENTS="zyperos/zyperos.config $PORTS r36s/r36s.config" ;;
 *) echo "unknown FLAVOR $FLAVOR" >&2; exit 1 ;;
 esac
 # A release builds in an empty output folder of its own (scripts/release.sh)
@@ -69,19 +79,12 @@ if [ -z "${PLASTRON_RELEASE:-}" ]; then
 fi
 
 make -C "$BUILDROOT" O="$OUTPUT" BR2_EXTERNAL=/src/buildroot BR2_DL_DIR=/work/dl $DEFCONFIG
-if [ "$FLAVOR" = zyperos ]; then
-	"$BUILDROOT/support/kconfig/merge_config.sh" -m -O "$OUTPUT" \
-		"$OUTPUT/.config" /src/buildroot/board/zyperos/zyperos.config >/dev/null
-	make -C "$OUTPUT" olddefconfig >/dev/null
-elif [ "$FLAVOR" = r36s ]; then
-	"$BUILDROOT/support/kconfig/merge_config.sh" -m -O "$OUTPUT" \
-		"$OUTPUT/.config" /src/buildroot/board/zyperos/zyperos.config \
-		/src/buildroot/board/r36s/r36s.config >/dev/null
-	make -C "$OUTPUT" olddefconfig >/dev/null
-elif [ "$FLAVOR" = qemu ]; then
-	"$BUILDROOT/support/kconfig/merge_config.sh" -m -O "$OUTPUT" \
-		"$OUTPUT/.config" /src/buildroot/board/zyperos/zyperos.config \
-		/src/buildroot/board/qemu/zyperos-qemu.config >/dev/null
+# (Not through "$@", which holds the targets this script was asked for)
+if [ -n "$FRAGMENTS" ]; then
+	files=
+	for f in $FRAGMENTS; do files="$files /src/buildroot/board/$f"; done
+	# shellcheck disable=SC2086 # one path a word, none with a space
+	"$BUILDROOT/support/kconfig/merge_config.sh" -m -O "$OUTPUT" "$OUTPUT/.config" $files >/dev/null
 	make -C "$OUTPUT" olddefconfig >/dev/null
 fi
 # A development build compiles through ccache, its cache shared by every

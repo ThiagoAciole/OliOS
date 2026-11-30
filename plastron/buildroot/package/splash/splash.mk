@@ -23,10 +23,16 @@ SPLASH_LIBS = -lz
 # The picture for a card without the closed files (splash-fb.c's missing),
 # one a language, and the letters of the start's line, from ZyperOS's
 # tools/genclosed.py
+# And the Brick's Beard frames, for a card whose Appearance asks for them
+# (splash-fb.c, theme_light); none yet at the Smart Pro's size, where
+# splash-fb.c plays frames.bin whatever the choice
+SPLASH_FRAMES_LIGHT = $(if $(filter smartpro,$(PLASTRON_DEVICE)),,frames-brick-light.bin)
 define SPLASH_INSTALL_FIRST_START
 	$(INSTALL) -d $(TARGET_DIR)/usr/share/splash
 	$(INSTALL) -m 0644 $(SPLASH_PICTURES)/closed-missing*.bin $(SPLASH_PKGDIR)/glyphs.bin \
 		$(TARGET_DIR)/usr/share/splash/
+	$(if $(SPLASH_FRAMES_LIGHT),$(INSTALL) -m 0644 $(SPLASH_PKGDIR)/$(SPLASH_FRAMES_LIGHT) \
+		$(TARGET_DIR)/usr/share/splash/frames-light.bin)
 endef
 # A slow start's lines (src/slowline.h), each language's, and the tester's
 # view's letters (glyphs.bin), at the panel's scale
@@ -64,13 +70,16 @@ endef
 # frames.bin (the Pixel's) and frames-brick.bin are ZyperOS's boot animation,
 # encoded for each panel on the Mac by scripts/make-splash-frames.py; kept
 # here so the build never decodes video. first-start.bin too (its
-# --first-start), from ZyperOS's res/boot/first-start.
+# --first-start), from ZyperOS's res/boot/first-start. And cardcheck.sh,
+# which each device's datapart sources around the card's check, so the boot
+# screen can show how far it is.
 define SPLASH_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/splash $(TARGET_DIR)/usr/bin/splash
 	$(INSTALL) -D -m 0644 $(SPLASH_PKGDIR)/$(SPLASH_FRAMES) $(TARGET_DIR)/usr/share/splash/frames.bin
 	$(SPLASH_INSTALL_FIRST_START)
 	$(INSTALL) -d $(TARGET_DIR)/usr/share/splash/slow
 	$(INSTALL) -m 0644 $(SPLASH_PKGDIR)/slow/$(SPLASH_SLOW)/*.bin $(TARGET_DIR)/usr/share/splash/slow/
+	$(INSTALL) -m 0644 $(SPLASH_PKGDIR)/cardcheck.sh $(TARGET_DIR)/usr/share/splash/cardcheck.sh
 endef
 
 # Both devices' inittabs start it through this, as their first line

@@ -419,6 +419,10 @@ window.ZYPER_TOKENS = {
       "ms": 480,
       "curve": "turn"
     },
+    "sweep": {
+      "ms": 1200,
+      "curve": "turn"
+    },
     "sharpen": {
       "ms": 200,
       "curve": "fade"

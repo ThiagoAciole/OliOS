@@ -259,8 +259,10 @@ buildroot/                  a Buildroot external tree (BR2_EXTERNAL)
   configs/brick_defconfig   the Brick's system, ZyperOS included
   board/zyperos/             ZyperOS on the Pixel 2's base: zyperos.config
                             (merged into the base config), its rootfs
-                            overlay, and ports-libs.txt (the libraries
-                            PortMaster's ports load from the system)
+                            overlay; and ports.config, the system's part of
+                            ports, merged into the Pixel 2's and the Brick's,
+                            with ports-libs.txt (the libraries PortMaster's
+                            ports load from the system)
   package/                  our packages (splash, Panfrost, jackswitch, the
                             Brick's GPU, firmware and kernel modules, ...)
   board/px2/

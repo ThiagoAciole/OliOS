@@ -11,8 +11,9 @@ CHECKS += check-gblink
 #| MENU, Link Cable, Join, against a stand-in host on 127.0.0.1: linked, and PASS on both screens.
 #| Diatom built into diatom/build/gblink (skips without the core or SDL2)
 
-GBLINK_CORE_FILE = $(firstword $(wildcard build-native/gblink/gambatte_libretro.dylib \
-                                          build-native/gblink/gambatte_libretro.so))
+# build-native/gblink's, or the one in this user's cache that every worktree
+# shares (tools/gblink-core.sh --path); check-link-core's too
+GBLINK_CORE_FILE = $(shell sh tools/gblink-core.sh --path)
 
 check-gblink: native
 	@if [ -z "$(GBLINK_CORE_FILE)" ]; then \
@@ -24,6 +25,6 @@ check-gblink: native
 		$(CC) -O2 -o build-native/gblink-loopback tools/gblink-loopback.c -Idiatom/src -ldl && \
 		./build-native/gblink-loopback $(GBLINK_CORE_FILE) && \
 		$(MAKE) --no-print-directory -C diatom $(NATIVE_J) BUILD=build/gblink all > /dev/null && \
-		GBLINK_CORE=$(CURDIR)/$(GBLINK_CORE_FILE) python3 tools/gblink-diatom.py check && \
-		python3 tools/gblink-desk.py standin --no-build; \
+		GBLINK_CORE=$(GBLINK_CORE_FILE) python3 tools/gblink-diatom.py check && \
+		GBLINK_CORE=$(GBLINK_CORE_FILE) python3 tools/gblink-desk.py standin --no-build; \
 	fi

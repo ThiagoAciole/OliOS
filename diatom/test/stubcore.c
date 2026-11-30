@@ -134,9 +134,11 @@ static void     rumble_configure(void);   /* STUBCORE_RUMBLE, below */
 static uint16_t image[BASE_W * BASE_H];  /* STUBCORE_IMAGE's frame */
 static bool     image_on;
 
+/* probe-other has a label and probe-default none, so OPTIONS sends labels=
+ * with the value standing in for the one without (test/stateplane.py) */
 static struct retro_core_option_v2_definition probe_defs[] = {
 	{ "stubcore_probe", "Probe", NULL, "Read back as each game loads", NULL, NULL,
-	  { { "probe-default", NULL }, { "probe-other", NULL }, { NULL, NULL } },
+	  { { "probe-default", NULL }, { "probe-other", "Probe Other|Tab\tHere" }, { NULL, NULL } },
 	  "probe-default" },
 	{ NULL, NULL, NULL, NULL, NULL, NULL, { { NULL, NULL } }, NULL },
 };

@@ -69,6 +69,8 @@ bool plat_has_rumble(void)           { return active->rumble; }
 bool plat_brightness_on_volume(void) { return active->chords.bright == DEV_BRIGHT_MENU_VOL; }
 bool plat_battery_lights(void)       { return active->chords.battery_chord; }
 bool plat_player2(void)              { return active->player2; }
+bool plat_link_wifi(void)            { return active->link_wifi; }
+bool plat_link_cable(void)           { return active->link_cable; }
 bool plat_screen_colors_here(void)   { return active->screen_colors; }
 bool plat_night_here(void)           { return active->screen_colors; }
 

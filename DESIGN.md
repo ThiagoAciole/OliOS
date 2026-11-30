@@ -726,6 +726,7 @@ beside a cubic one. One function each, in `src/design.h`.)*
 | **slide-hold** | 1400 | - | a name or a line too long for its place, still before it slides (at 70 units a second, its ends faded over 36: src/ui.c's marquee) |
 | **slide-end** | 900 | - | ...and still at its far end before it slides back |
 | **sheen** | 480 | turn | one light crossing a game's card with no art, once, as the cover row stops on it |
+| **sweep** | 1200 | turn | a bar whose end is not known (the card's check at the start with no estimate): a quarter of it in accent-ink crossing the track, then back |
 | **sharpen** | 200 | fade | a played game's card with no art turning from its blurred frame of play to the sharp one, as the cover row stops on it |
 | **hold-low-battery** | 6000 | - | the low-battery start screen before the handheld powers off |
 | **hold-heat** | 4000 | - | "Getting hot", on the home and over a game |
@@ -1479,7 +1480,7 @@ where it was.)*
 | Tab | Rows |
 |---|---|
 | **Games** | Search Games, Play Time, Random Game, Downloads (11.53) |
-| **Display** | Appearance, Theme, Home Screen, System Order, Home Systems, Game Names (11.71), Battery Icon, Screensaver, Shader and Strength (ZyperOS's own screens', 11.50; not on the Brick), Screen Colors, Night Mode (its page: Night Mode, Night Warmth, Night From, Until) |
+| **Display** | Appearance, Theme, Home Screen, System Order, Home Systems, Game Names (11.71), Battery Icon, Screensaver, Shader and Strength (ZyperOS's own screens', 11.50; not on the Smart Pro), Screen Colors, Night Mode (its page: Night Mode, Night Warmth, Night From, Until) |
 | **Sound** | Audio Output, Audio Channels, Equalizer (11.60), UI Sounds, Menu Music, Rumble (a handheld with a motor ZyperOS runs, 11.54) |
 | **Connections** | USB Device (while a plug waits), Wi-Fi, Bluetooth, File Transfer, USB Accessories, Developer Mode |
 | **System** | Date & Time, Clock, Language, Hotkeys, Power Button, Auto Off, Charge Limit, Side Lights, Storage, System Update |
@@ -1943,7 +1944,8 @@ Now:
   walks every one of its codes, both sticks, MENU's chords and both capture
   screens through the engine, and every tutorial lesson with every code,
   stick direction and chord: exactly the right ones pass, every wrong one is
-  answered with the button's own name (FN on the R36S, "the right stick"),
+  answered with the button's own name (FN on the R36S, "Left on the right
+  stick" as the left stick's is "Left"),
   and the glyph lit for a press is the button the answer saw.
 
 The R36S's right stick (ABS_RX, ABS_RY) is read now: a wrong press in every
@@ -1974,7 +1976,7 @@ for the reward, and a wrong press tilted, nudged and answered.)*
 |---|---|---|---|
 | Language (11.30) | A on the focused row | Zyper says hello in the language under the cursor, which steps a language a second until a press | A on a language; START keeps the one moved to |
 | Welcome | A | Zyper pops in and says "Hi! I'm Zyper." in his bubble | A |
-| Move Around | D-pad, and L1/R1 lit on the handheld (and the left stick, where there is one) | the little shelf steps one card right and back; "L1/R1 jump 3 systems." under the line | two moves, LEFT or RIGHT, the d-pad's or the left stick's; the little shelf follows them as far as it has cards. L1/R1 jump it 3 cards as on the home, as far as it has cards (edge at its end), and are neither a wrong press nor a move. UP, DOWN, the right stick and every other button are wrong presses: "That's Up. Try LEFT or RIGHT." |
+| Move Around | D-pad, and L1/R1 lit on the handheld (and the left stick, where there is one) | the little shelf steps one card right and back; "L1/R1 jump 3 systems." under the line | two moves, LEFT or RIGHT, the d-pad's or the left stick's; the little shelf follows them as far as it has cards. L1/R1 jump it 3 cards as on the home, as far as it has cards (edge at its end), and are neither a wrong press nor a move. The player's first move or jump ends the step-right-and-back, which stops where it is, and the shelf goes on from there (tour_move_shelf_pos). UP, DOWN, the right stick and every other button are wrong presses: "That's Up. Try LEFT or RIGHT.", "That's Left on the right stick. Try LEFT or RIGHT." (pt-BR "Moveu o analógico direito à esquerda.", as a stick is moved) |
 | Open a Game | A | the focused card grows into a playing game | A |
 | Go Back | B | the game shrinks back to its card | B |
 | See the Details | X | the card turns into the details, the info screen in small: the game's name over a rule, Synopsis in focus, Year, and Favorite Off with Y's glyph | X |
@@ -2104,7 +2106,12 @@ of the player's own goes on from wherever the loop was.
   with L2 and R2) it shows their view first and then turns round to the
   back and back again, held **hold-spin** on each and turned in **spin** on
   the turn curve, both sets lit all the while (td_swing), as no one view
-  shows both; a key on the top edge tilts it back, keys on both
+  shows both. A press of the player's own on a lit key the view hides
+  turns it to that key's side in **turn**, holds it there while the key is
+  held and **hold-spin** after, and lets it go back to the swing in
+  **spin**, from wherever the swing is, so the press always shows (the R36S
+  test of 1.1.1-r36s-test.5: L1/R1 pressed on the front view showed
+  nothing); a key on the top edge tilts it back, keys on both
   sides face it front with their tabs out of the edges, one side's turn it
   to that side, and the rest face front. It draws into a texture of its
   model's size (the Pixel 2's 304 x 382, the Brick's 256 x 334)
@@ -2956,7 +2963,17 @@ until one foot, 1.0.6), "B: keep going or stop" while files move (11.23). No sta
   corners and the 3-unit **edge** frame. The text is the camera's Wi-Fi form,
   `WIFI:T:WPA;S:<name>;P:<password>;;`; at level M it is version 3 (29
   modules).
-- **The network** is `ZyperOS-` and the last two bytes of the adapter's
+- **The radio** is whatever the handheld's Wi-Fi is: a Pixel 2's USB
+  adapter, or the Brick's XR829 on its board (from 1.1.1). The supplicant
+  stops for the screen's time, and the platform has the radio on with no
+  supplicant (`plat_wifi_radio`): on the Pixel 2 the adapter's wlan0 stays
+  as it was, on the Brick the chip comes on again by plastron's
+  `init.d/wpa_supplicant radio` (Wi-Fi Off takes its driver out) and goes
+  off after hostapd, before the Wi-Fi comes back, so it starts again in
+  station mode. The XR829's driver has an access point: its wiphy lists AP,
+  its own mac80211 gives cfg80211 start_ap and the stations, and its
+  firmware a start in AP mode (the kernel's drivers/net/wireless/xr829).
+- **The network** is `ZyperOS-` and the last two bytes of the radio's
   address in capitals: one handheld keeps one name. **The password** is new
   each time the screen opens: two groups of four lowercase letters and digits
   without look-alikes (0 o 1 l i), `q7mx-3kpa`.
@@ -3441,12 +3458,56 @@ new.
   frame 15 s at the most; now as long as the start takes, half an hour at
   the most. The R36S's splash is the Pixel 2's, at the same scale.
 
+**Checking the card** *(Tarik, 2026-11-29: his Pixel 2 sat on "Checking the
+card · C3" after a crash and he took it for stuck; one player's check of
+141,000 files took 237 s)*. The card's check (C3) after a power-off that was
+not clean prints nothing as it goes, so its screen shows that it moves, from
+the step's 5 s, over Zyper where a slow start's two lines are:
+
+- **The time it has taken**, in **label** **text-soft** (baseline 80):
+  "1 min 20 s" ("48 s", "1 h 5 min"), every second. Its digits are each as
+  wide as the widest, so the line does not move from side to side.
+- **Under it** in **meta** **text-dim** (baseline 136), the time left when
+  there is a fair estimate: "About 3 min left", "About 40 s left" (in tens),
+  "Almost done" (under 15 s); when there is none, "This can take a few
+  minutes on a full card"; and the help ("Stuck? ...") once what the check
+  reads has not moved for a minute, as the copy's line becomes it.
+- **The bar** under the step, the first start's (420 by 6 at y 728,
+  **track**, **accent-ink**), filling as the check reads what the card's
+  last check read. With no estimate a quarter of it in accent-ink sweeps
+  across and back (**sweep**, 1200 on **turn**). A check that reaches its
+  last total and goes on gives the estimate up there and sweeps: the bar
+  never sits full, the time left never sits at nothing.
+- **Arriving** with the step, over **quick** on **out**, as the slow start's
+  lines do; and gone with it when the next step comes.
+
+What is measured is what the check asks to read (rchar, from /proc), which
+grows with its time: it reads every folder from the card once, and again
+from memory each time two names in a folder share their hash, which on a
+folder of thousands of games is nearly all of its time. Measured on a
+computer with the handhelds' exfatprogs 1.2.9 (2026-11-29): a folder of
+20,000 files read 30 GB in 9.1 s, a quarter, a half and three quarters of
+it at a quarter, a half and three quarters of the time; the bytes it read
+from the disk came early (83% at half time) and say little. The same files
+in 20 folders read 1.5 GB in 0.5 s, and nothing in the filesystem's own
+header (its clusters, its FAT, how full it is) tells the two apart, so a
+card's first check has no estimate. Each check's total is kept on the card's
+boot partition (`zyperos-card-check.txt`), the one place on the card that can
+be read before the games partition is checked, for that games partition only
+(its serial, which a format gives anew), and is the next check's estimate.
+Where the kernel has no rchar (the Brick's and the Smart Pro's), the CPU
+time the check has taken stands in, which grows with its time the same way.
+The splash's `cardcheck.sh` does the measuring around each device's
+datapart, which runs the same check as before.
+
 `check-bootslow` holds all of it on the splash's own code and frames, and
-`check-genbootslow` the pictures; `build-native/bootslow-check --shots DIR`
-shoots every handheld, theme and language. A full card's check measured on a
-computer (a 119 GiB exFAT volume, 32 KB clusters, 44,040 files in 163
-folders, 60 GB): fsck.exfat -p read 5.0 MB in 1,367 reads, so on a card it
-takes seconds, near the first step, never near the second.
+`check-genbootslow` the pictures; `check-cardcheck` the measuring and the
+kept total; `build-native/bootslow-check --shots DIR` shoots every handheld,
+theme and language, the card's check with an estimate and without. A full
+card's check measured on a computer (a 119 GiB exFAT volume, 32 KB clusters,
+44,040 files in 163 folders, 60 GB): fsck.exfat -p read 5.0 MB from the
+disk in 1,367 reads; the hash lookups, which that count leaves out, are what
+make a card with big folders take minutes.
 
 ### 11.21 Boot screen theme
 The boot animation is in the theme MENU > Appearance chose: Salt & Pepper's
@@ -3462,7 +3523,12 @@ card with no choice yet starts in Beard, the launcher's own default. *(
 a mockup.)* The animation plays before the card is mounted, so the choice
 travels another way (src/boottheme.h): the launcher keeps it in theme.txt on
 the boot partition, boot.scr puts it on the kernel's line, and the splash
-reads it there. tools/genboot.py --light draws Beard's frames. The language
+reads it there. tools/genboot.py --light draws Beard's frames. The TrimUI
+Brick follows it too from 1.1.1 (its own 1024x768 Beard frames,
+frames-brick-light.bin); the Smart Pro has Salt & Pepper's only for now and
+plays it whatever the choice. The Brick's boot partition stays read-only at
+/boot, so the launcher makes it writable for the write, under the same lock
+as System Update (src/bootlock.h). The language
 travels with it (`zylang=`, 11.20), and a card whose boot.scr is older than
 that, which System Update leaves as it was, keeps the language on the card
 as well.
@@ -3663,7 +3729,9 @@ lithium battery ages slower when it is not kept full.
 **Off**, the default on every card, a full charge as before; **80%**,
 **85%**, **90%**. Left and right step it round, A opens its list (11.3), heard as a
 ring, as Side Lights is. Only where the charger can stop short: plastron's
-rk817 driver on the GKD Pixel 2 (`charge_control_end_threshold`), which at
+rk817 driver on the GKD Pixel 2 (`charge_control_end_threshold`), and its
+AXP2202 driver on the TrimUI Brick (kernel patch 0047, 1.1.1: the USB input
+held to 100 mA the same way, the same band), which at
 the limit lets the cable give only 80 mA, less than the handheld draws, so
 the battery takes no charge and slowly gives the rest, and 2 points under it
 (`charge_control_start_threshold`) charges again: the battery holds between
@@ -3711,6 +3779,16 @@ or off, nothing between (GPIO pins, no PWM). plastron's gauge draws them
 only tells it what happened, a line at a time on its FIFO `/run/gauge`
 (src/sidelights.h), and never waits. Diatom does nothing for them, so a game
 loses no frames. A step of a moving pattern lasts 100 ms ("Even, 100 ms").
+
+The TrimUI Brick (1.1.1) shows the same four lights on its 23 RGB LEDs, the
+A133's LED controller (plastron's kernel patch 0046 powers their 5 V while one
+is lit and takes every LED in one write, `/sys/class/led/frame`): four groups
+of them, bottom to top, which its `/etc/default/gauge` names, in colour, the
+bottom group red or green (amber for both), the three above it green, at one
+low brightness (TrimUI's own limit). The same gauge and the same rules draw
+them; L2+R2 and MENU > Side Lights are the Brick's too (its profile's
+battery_chord). Which LED is where on the Brick is a first guess until a
+tester has seen them lit.
 
 - **Charging Bar**, on the cable: the lights held for each full quarter, then
   one more every 400 ms up to all four, and again, in games as on the shelf
@@ -3810,7 +3888,7 @@ and R1 go round them, and the panel is the same size on every tab:
 
 | Tab | Rows |
 |---|---|
-| **Game** | Continue, Save, Load, Undo Load (after a load, below), Quick Slot, Disc (a game on more than one disc), Player 2 (an NES game, 11.43), Achievements, Reset, Quit |
+| **Game** | Continue, Save, Load, Undo Load (after a load, below), Quick Slot, Disc (a game on more than one disc), Player 2 (an NES game, 11.43), Link Cable (11.72), Core Settings (11.65), Cheats (11.66), Achievements, Reset, Quit |
 | **Display** | Display, Border and Handheld Color (11.59), Shader, Strength (11.50), a DS game's Screens, Swap Screens, Stylus, Screen Colors (a display with a table, 11.42), On-Screen Stats (11.52) |
 | **Controls** | Applies To, D-pad as Stick, Pak, Rumble (11.54), Face Buttons, one row a button, Reset Buttons, Hotkeys (11.45) |
 | **Achievements** | the game's achievements, or the sentence that says why it has none (11.46) |
@@ -5410,11 +5488,14 @@ approved on the sheet 2026-11-16; one row and its page for 1.0.6 rc.2, his:
 
 ### 11.43 Player 2
 A friend plays an NES game's second controller in a browser, with nothing
-to install: a phone on the handheld's own Wi-Fi (a USB Wi-Fi adapter makes
-it, as 11.16's), or a computer on the USB cable. The handheld's own buttons
-stay player 1. The Pixel 2 only (`plat_player2`: its hotspot and its cable
-link are the ones Player 2 is built on), and only for a game on a core in the
-system table below: the NES's FCEUmm today. *(The design was approved on 2026-11-12. This section
+to install: a phone on the handheld's own Wi-Fi (its radio makes it, as
+11.16's), or a computer on the USB cable. The handheld's own buttons stay
+player 1. The Pixel 2 and, from 1.1.1, the Brick (`plat_player2`: the
+hotspot and the cable link Player 2 is built on; on the cable p2d binds the
+device's own address there, `plat_cable_addr`: 10.42.0.1 on the Pixel 2,
+10.55.0.2 on the Brick), and only for a game on a core in the system table
+below: the NES's FCEUmm today. The Link Cable (11.72) has its own fact,
+`plat_link_wifi`, so Player 2 came to the Brick before it. *(The design was approved on 2026-11-12. This section
 is what is built: plain HTTP, the touch pad and the keyboard.)*
 
 **On the handheld.** The in-game menu has a **Player 2** row on its Game tab, after Quick Slot,
@@ -6481,7 +6562,7 @@ screens the handheld draws (CRT, CRT Curved, Scanlines, LCD Grid);
 Sharp-Shimmerless sizes a game's pixels, and these screens have none to
 size, so it is not offered. **Strength** under it, 10% to 100%, while it is
 an old screen. Off and 100% to start with, so nothing changes for anybody who
-never picks one. On a handheld whose GPU draws no old screen (the Brick)
+never picks one. On a handheld whose GPU draws no old screen (the Smart Pro)
 both rows are gone from MENU.
 
 **A system's menu and the in-game menu** set that system's shader, for its
@@ -6561,8 +6642,8 @@ game's light pixels are, and the screens' white is the theme's. A card
 that names it for another system, `shader.<TAG>` or the old `shader` key
 (an edited database), gets that system's default instead: the old key's
 where that is for it, else Off. `launcher_shader` naming it is Off. Off by
-default everywhere, as every shader. The Pixel 2 only, as the old screens;
-the Brick has no row for it.
+default everywhere, as every shader. Where the old screens are drawn (the
+profile's `gpu_shaders`: the Pixel 2, the Brick and the Smart Pro).
 
 **What it costs.** Diatom's `lcd-unlit` filter (diatom/port/pixel2.c): LCD
 Grid's one texture read and its arithmetic, then one more read for the
@@ -6823,9 +6904,9 @@ game asks.", "65% of what a game asks." or "As strong as each game asks."
 second sentence did not fit). **Each step is felt**: the motor buzzes
 once, 160 ms, at the level it comes to, and in the list the level under the
 cursor buzzes as the cursor comes onto it (Off is still). Only on a handheld
-with a motor ZyperOS runs (the profile's `rumble`): the Pixel 2. The Brick's
-motor (GPIO 227 on the axp2202's bldo3 rail) waits for its tester's first
-buzz; its profile turns the rows on with it.
+with a motor ZyperOS runs (the profile's `rumble`): the Pixel 2 and the Brick,
+whose motor (GPIO 227 on the axp2202's bldo3 rail) two testers felt buzz in
+November 2026. The R36S and the Smart Pro have no row.
 
 **In a game, the Controls tab's Rumble row**, under the Pak: only for a game
 whose core asked for the motor (Diatom answers PAUSED with `rumble=1`), on a
@@ -7131,7 +7212,7 @@ runs `wget` for every list and cart. The system's wget is busybox's, which has
 no HTTPS, and every cart is HTTPS, so the lists came (plain HTTP) and no cart
 did: "could not connect to bbs" (device test, 2026-11-19). The script puts
 ZyperOS's own `wget` first on PICO-8's PATH (`ZyperOS/pico8/bin/wget`,
-`sd/pixel2/PICO-8-wget.sh`), which hands Splore's calls to the launcher's curl,
+`sd/zyperos/PICO-8-wget.sh`), which hands Splore's calls to the launcher's curl,
 the certificates checked against ZyperOS's bundle, a file there whole or not at
 all. No change to the system image.
 
@@ -7410,8 +7491,7 @@ offered in every mode.
   keeps anyway, cut to the screen's shape, blurred twice, its colors a little
   stronger, then 0.55 as bright, and the GPU stretches it smoothly). Only
   where the GPU draws every frame, as the device profile's `gpu_shaders` says:
-  the Pixel 2, and a Brick test kit's GPU path. A released Brick's frames are
-  its CPU's until its GPU path draws them all (the Brick parity plan's kit A).
+  the Pixel 2, and the Brick, whose releases draw on its GPU path since 1.1.0.
 - **Your Own**: the first PNG by name in `Borders/<the system's folder>/`
   on the card (`Borders/Game Boy/`), else in NextUI's `Overlays/<its tag>/`
   (`Overlays/GB/`; FC for the NES and PS for the PlayStation, as NextUI names
@@ -7707,7 +7787,7 @@ panel (menu_most_w): a row an action, its keys at its right drawn as this
 handheld's glyphs (11.9, `MENU_KEYS_MARK` as a value), "+" between them, or
 **None**; a key that differs from what the scope falls back to in the
 **accent-ink**. Then **Home** with MENU+START's glyphs (a handheld with that
-chord: the Pixel 2, the R36S), a quiet row the cursor passes, its glyphs
+chord: the Pixel 2, the Brick, the R36S), a quiet row the cursor passes, its glyphs
 faded to half as its words are dimmed; then **Reset Hotkeys**, live when the
 scope shown has keys of its own, which asks first, as Reset Buttons does.
 **What the row under the cursor is goes under the list**, never between
@@ -7815,8 +7895,7 @@ with no folder) is neither felt nor heard.
   (11.54): Off none, Low 35%, Medium 65%, Full all of it; in a game the
   level the game's own rumble runs at, its system's share in it (Diatom's
   `diatom_levels_buzz`); over your PICO-8 MENU's (portkeys's `buzz`). Only on
-  a handheld with a motor ZyperOS runs: the Pixel 2, and the Brick once its
-  motor runs.
+  a handheld with a motor ZyperOS runs: the Pixel 2 and the Brick.
 - **The shutter**: the **shutter** sound (9), at its own level, under the
   volume and the mute switch as every sound is; none under UI Sounds Off. In
   a game with a Bluetooth headset as its output none, as every UI sound (9);
@@ -8141,6 +8220,51 @@ running and its bars moving. Left and Right step it round. Kept as
   album's record pressed in its cover's main color, darkened; bars
   with caps - a bar rising at once and falling on follow, its cap holding
   400 ms and then dropping with gravity.)*
+
+### 11.65 Core Settings
+The in-game menu's Game-tab **Core Settings** row opens one page while a
+game is running: every option that core offers (mapper, palette, sound
+cart, …), or only the keys listed for it in `config/coreopts-show.cfg`
+when that file names some. There is no shelf row: without a running core
+there is nothing to ask.
+
+**Where the list comes from.** Diatom's `OPTIONS` lines fill it live over
+the paused game. With none, the page says **No options.** Values the
+player picks are kept as `coreopt.<TAG>.<key>` in the library, sent to the
+resident with `SETOPT`, and dropped again when they match the option's
+default so a later device default can still apply.
+
+**The page.** Heading **Core Settings**, one option a row (its description
+at the left, the current value at the right). Left and Right step the value;
+A opens the list when there are more than two, as every option row does
+(11.3). B closes. Each option's allowed values live as one heap string
+(`codef.blob`), not a fixed `vals[64][128]` table, so opening the page no
+longer stacks nearly a megabyte. Host shots: `--coreopts-page ROW`
+(tools/i18n-shots.py: `coreopts-page`, `coreopts-page-empty`).
+
+**The core's words for its values** *(1.1.1, for issue #507, LeroyGreen:
+"Is there currently a way in ZyperOS to change from MVS to AES mode?")*.
+A value shows as the label the core gives it, and the list shows the
+labels too; what is kept and sent is still the value. Diatom's `OPTION`
+line carries them as `labels=`, last on the line, pipe-joined in the
+values' order, and only when some value has a label that is not itself;
+a value with none, or past where a long line ran out, shows as itself.
+Without them FBNeo's **Neo-Geo mode** read `DIPSWITCH`, `MVS_EUR` and
+`AES_JAP`; with them it reads **Use bios set in BIOS dipswitch**, **MVS
+Europe/Asia (English)**, **MVS USA (English - Censored)**, **MVS Japan
+(Japanese)**, **AES Europe/Asia (English)**, **AES Japan (Japanese)** and
+**UNIBIOS**. The words are the core's, in English: ZyperOS has no
+translation of every core's options, and a word of its own for one core
+would leave the rest as they are.
+
+FBNeo (v1.0.0.03 da14132, `src/burner/libretro/retro_common.cpp`) offers
+`fbneo-neogeo-mode` only for a Neo Geo cartridge set whose BIOS dipswitch
+defaults to the first BIOS; a set that wants a BIOS of its own does not
+get the option. The mode takes effect when the game starts again (Reset,
+or the next start): FBNeo reads it at a reset. A mode whose BIOS file is
+not in `neogeo.zip` (AES Europe/Asia's `neo-epo.bin`, AES Japan's
+`neo-po.bin`, UNIBIOS's `uni-bios_*.rom`) plays on BIOS 0, MVS Asia/Europe
+ver. 6, and only the log says so ("No bios found for requested mode").
 
 ### 11.66 Cheats
 *(Asked for on the Discord after 1.0.6, and NextUI's top ten's second: "ok".
@@ -8691,10 +8815,13 @@ longest code and the row, in every language.
 mock, 2026-11-18: "perfect", ideas-plan item 10. The Game Boy first; PSP ad
 hoc is a later step of its own.)*
 
-Two Pixel 2s play a Game Boy or Game Boy Color game together as the Game
+Two handhelds play a Game Boy or Game Boy Color game together as the Game
 Boy's link cable did: trading, battling, two-player Tetris. Gambatte's
 network Game Link carries it; the handhelds reach each other on the host's
-own Wi-Fi, made as Player 2's is (11.43). Each needs a Wi-Fi adapter in.
+own Wi-Fi, made as Player 2's is (11.43). Two Pixel 2s, two Bricks or one
+of each (from 1.1.1): a Pixel 2 needs a Wi-Fi adapter in, a Brick's radio
+is on its board. Each one is named by its model, the profile's
+`short_name`, and its radio's last two bytes: "Pixel 2 7F2A", "Brick 0C11".
 
 **The row.** The in-game menu's Game tab has **Link Cable** after Quick
 Slot (Player 2's place, which a Game Boy game never has) on a Game Boy or
@@ -8727,28 +8854,30 @@ The shelf's Core row and its other games stay as they were. Only the
 Link Cable's question sets it from a game. Its value is Off, Waiting (this one hosts
 and the other has not joined), Linked, or Lost (the other one went). With no
 adapter in, the row is quiet and says Needs Wi-Fi (12's one name for no
-network). The Pixel 2 only (`plat_player2`, the hotspot it is built on).
+network). The Pixel 2 and the Brick (`plat_link_wifi`, the hotspot it is
+built on); the USB cable below the Pixel 2 alone (`plat_link_cable`: the
+Brick's port has no USB host, so it is never read for a link).
 
 **The page**, over the paused game:
 
 - **Host and Join**, two tiles as the USB question's (11.18): a dot sending
-  out (`UI_GLYPH_BEACON`) over "The other Pixel 2 joins this one.", and a
-  magnifying glass (`UI_GLYPH_SEARCH`) over "Find a Pixel 2 that hosts.".
-  Under them "Each handheld needs a Wi-Fi adapter in.", or what went wrong
+  out (`UI_GLYPH_BEACON`) over "The other handheld joins this one.", and a
+  magnifying glass (`UI_GLYPH_SEARCH`) over "Find a handheld that hosts.".
+  Under them "Each needs Wi-Fi. A Pixel 2 needs a Wi-Fi adapter in.", or what went wrong
   last time (the link lost, a host that did not answer or is linked with
   another, an adapter that would not start), in the same place. Both
   handhelds start the same game first, or two that link (Red and Blue).
 - **Hosting**: a panel as wide as Player 2's page and as tall as the mock's
-  (src/linkpanel.c), "Waiting for the other Pixel 2" in **title** **text**,
+  (src/linkpanel.c), "Waiting for the other handheld" in **title** **text**,
   the code under it in **title** **accent-ink**, tabular (`4821`),
   "This one is Pixel 2 7F2A." and "On the other one: Link Cable, Join, then
   this code." in **meta** **text-soft**, and three dots in **accent-ink**
   whose brightest goes round every 300 ms, where they fit (a long
   language's two-line heading and the code take their room). B stops.
   "Starting the network" while the hotspot comes up.
-- **Joining**: "Looking for a Pixel 2 that hosts" with the dots and "On the
+- **Joining**: "Looking for a handheld that hosts" with the dots and "On the
   other one: Link Cable, then Host.", scanned again every 3 s; once some are
-  found, "Choose the Pixel 2 to join" over them as rows, the one under the
+  found, "Choose the handheld to join" over them as rows, the one under the
   cursor the **accent** fill. A opens the keyboard (11.5), "Code shown on
   Pixel 2 0C11", whose top row is the digits (no number pad of its own: the
   keyboard every other entry uses); START with the code joins, "Joining
@@ -8766,13 +8895,17 @@ network). The Pixel 2 only (`plat_player2`, the hotspot it is built on).
 - A stop that brings the Wi-Fi back says "Bringing the Wi-Fi back" while it
   does, a second or two, as File Transfer's hotspot says its own.
 
-"Pixel 2" is never broken across two lines: the strings hold a no-break
-space between its words.
+The page's own lines say "handheld", never a model, since the other one
+can be either (1.1.1; "the other Pixel 2" until then). "Pixel 2" is never
+broken across two lines: the strings hold a no-break space between its
+words.
 
 **The network.** The host makes its hotspot (src/hotspot.h's
 `hotspot_start_named`) under a name of its own, `ZyperOS-Link-` and the
-adapter's last two bytes (`ZyperOS-Link-7F2A`), so a scan tells it from File
-Transfer's `ZyperOS-7F2A`, and a code of four digits, new from the kernel's
+host's own name (`ZyperOS-Link-Pixel 2 7F2A`, `ZyperOS-Link-Brick 0C11`;
+`ZyperOS-Link-7F2A` until 1.1.1, which named every host a Pixel 2), so a
+scan tells it from File Transfer's `ZyperOS-7F2A` and the joiner lists each
+host by its model, and a code of four digits, new from the kernel's
 random each time it hosts, 0000 to 9999 each as likely: the host's page
 shows it and the joiner types it. The WPA2 password is `zyperlink` and the
 code, as WPA2 wants eight characters at least. *(The first build made the
@@ -8812,34 +8945,69 @@ again and a new lease from the one it rejoins.
 
 **The cable.** *(My ask, 2026-11-22: two Pixel 2s on one USB-C cable, a
 closed link with no code and no adapters.)* The Pixel 2's one port has no
-Type-C controller; plastron's usbrole sets its role from the PHY's ID pin
-and asks the launcher before it ever gives power (11.36). So with no adapter
-in and another device on the port (a plug that wants power, the port a host
-already, or a port that powers this one with data: `cable_peer`), the page
-takes the cable (`link_medium_of`): the line under the tiles says "On the
-USB-C cable: no code. Join gives the other one power." **Host** binds the
-port's network gadget (NCM, `usblink_for_transfer`, as USB File Transfer
-does; S40usbgadget's 10.42.0.1 and its udhcpd), marks the plug answered
-(no Computer Connected after it), and waits as the Wi-Fi's host waits, with
-no code ("On the other one: Link Cable, then Join."). **Join** asks usbrole
-to make its port the host for the plug on it (the USB Accessory answer,
-`plat_usb_power_grant`; usbrole's rules never give power while power comes
-in, so two that both chose Join cannot both), meets the other's gadget as it
-meets a phone's network (cdc_ncm, `plat_phone_link`), takes 10.42.0.2, and
-says hello to 10.42.0.1: "Joining over the cable", "This one gives the other
-power while they are linked." From there the hello, the beat and the core's
-options are the Wi-Fi's, with 10.42.0.1 for the server's address. The
-joiner's port stays the host until the cable comes out: only usbrole writes
-the role. With no adapter to name it, a handheld on
-the cable is named by its own serial's last four hex digits (the device
-tree's serial-number, else the card's), so the host is never "Pixel 2 0000"
-(link_mac_or_serial, 2026-11-27). Desk mode joins a Pixel 2 that hosts on the
-cable with `ZYPEROS_DESK_LINK_CABLE=1` (the computer on its 10.42.0.x, as
-"Pixel 2 DE5C"): src/link.c's real joiner against a real host. What only two real Pixel 2s can say: whether each end's ID pin
-reads the other as a plug that wants power on a C-to-C cable; whether the
-PHY reports the joiner as a data port on the host end; that cdc_ncm binds
-the gadget; how much the host end draws to charge from the joiner (its
-battery); and the What did you plug in? question after the game.
+Type-C controller the system can talk to; plastron's usbrole sets its role
+from the PHY's ID pin and asks the launcher before it ever gives power
+(11.36). Its CC lines take a side by themselves at each plug: a Mac met
+them on either side across nine plugs (2026-11-10), so the port is a dual
+role one. Between two Pixel 2s that makes, at each plug, one of them the
+end that **gives** power (its ID pin says a plug wants power: usbrole's plug
+that may be asked about) and the other the end that waits for it, which
+sees nothing at all on its port (no power in, no pin) until it is fed, and
+then sees a computer's port (SDP). Which end is which is the plug's, never
+the player's choice, and only the end that gives power can join: Host
+there would wait for a Pixel 2 that never gets power to see it, and the
+other end has no cable to host on until then (a first report, 2026-11-28,
+two Pixel 2s and Game Boy Tennis: "no success"; the desk test passed
+because a Mac gives the power). So the page reads the end it is
+(`link_cable_side`): with no adapter in and a plug that wants power, the
+port a host already, or a port that powers this one with data, it takes the
+cable (`link_medium_of`). On the end that gives power the line under the
+tiles says "On the USB-C cable: no code. Join here first, then Host on the
+other.", and Host is refused (the deny sound, the line saying why); on the
+end that is fed, "On the USB-C cable: no code. Choose Host here.", and Join
+is refused. The end that waits for power shows Needs Wi-Fi on its row until
+the other joins. **Join** asks usbrole to make its port the host for the
+plug on it (the USB Accessory answer, `plat_usb_power_grant`; usbrole's
+rules never give power while power comes in, so two can never both), takes
+its own 10.42.0.1 off usb0 while it joins (`plat_cable_join`: a
+development image's Developer Mode binds the gadget at boot, and usb0 keeps
+its address after any File Transfer, so the joiner's hello to the other's
+10.42.0.1 would never leave it), meets the other's gadget as it meets a
+phone's network (cdc_ncm, `plat_phone_link`), takes 10.42.0.2, and says
+hello to 10.42.0.1 until the host answers, with no limit while its port
+gives power: "Joining over the cable", "This one gives the other power while
+they are linked.", "On the other one: Link Cable, then Host." The other
+player only starts once fed, and a Developer Mode gadget gives the address
+before Host is chosen, so the Wi-Fi's 30 and 10 seconds would fail a link
+that was on its way; the cable coming out ends the wait. **Host**, on the
+fed end, binds the port's network gadget (NCM, `usblink_for_transfer`, as
+USB File Transfer does; 10.42.0.1 and udhcpd come on usb0 after the bind,
+on the platform's network thread), marks the plug answered (no Computer
+Connected after it), and waits as the Wi-Fi's host waits, with no code ("On
+the other one: Link Cable, then Join."). Its beat's socket on 10.42.0.1 is
+tried again every quarter second for ten seconds: a release image that
+never bound the gadget since its start has no usb0 until the bind, and the
+socket made at once failed every first Host there. A failure on the cable
+says the order again for that end ("Choose Join here, then Host on the
+other Pixel 2." where it gives power, "Choose Join on the other Pixel 2,
+then Host here." where it is fed). From there the hello, the beat and the
+core's options are the Wi-Fi's, with 10.42.0.1 for the server's address.
+The joiner's port stays the host until the cable comes out: only usbrole
+writes the role. Each end says in the log which end it is, with usbrole's
+state at each change, and the joiner each step of the other's network
+(the interface, the address), for the first test on two Pixel 2s. With no
+adapter to name it, a handheld on the cable is named by its own serial's
+last four hex digits (the device tree's serial-number, else the card's), so
+the host is never "Pixel 2 0000" (link_mac_or_serial, 2026-11-27). Desk
+mode joins a Pixel 2 that hosts on the cable with
+`ZYPEROS_DESK_LINK_CABLE=1` (the computer on its 10.42.0.x, as "Pixel 2
+DE5C"): src/link.c's real joiner against a real host. What only two real
+Pixel 2s can say: that the end that waits for power reads nothing on its
+port and the one that gives reads a plug that wants power (the CC lines'
+own choice, as with the Mac); that the fed end's PHY reports the joiner as a
+data port; that cdc_ncm binds the gadget; how much the fed end draws to
+charge from the joiner (its battery); and the What did you plug in?
+question after the game.
 
 **The launchers' word.** A datagram each way on port 56399, beside
 Gambatte's 56400 (`ZLINK1`, then hello, welcome, busy, beat or bye, the

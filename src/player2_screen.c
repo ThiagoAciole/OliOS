@@ -304,7 +304,7 @@ static void p2op_hotspot_stop(void)  { hotspot_stop(); }
 static void p2op_cable_up(void)      { usblink_for_transfer(); }
 static void p2op_cable_down(void)    { usblink_after_transfer(db_dev()); }
 
-static bool p2op_mdns_start(void)    { return mdns_start("usb0", P2_CABLE_ADDR, false); }
+static bool p2op_mdns_start(void)    { return mdns_start("usb0", plat_cable_addr(), false); }
 static void p2op_mdns_poll(unsigned now) { mdns_poll(now); }
 
 /* Developer Mode's SSH has the name on the cable too (dev_ssh_tick), and
@@ -361,7 +361,7 @@ static p2_ops g_p2_ops = {
 	p2op_mdns_start, p2op_mdns_poll, p2op_mdns_stop,
 	p2op_spawn, p2op_signal, p2op_ended,
 	p2op_now, p2op_sleep, p2op_guests, p2op_unshare, p2op_notice, p2op_lang,
-	NULL, NULL,
+	NULL, NULL, NULL,
 };
 
 /* Once, as the launcher starts: p2d beside it on the card, the page in its
@@ -371,5 +371,6 @@ void p2_setup(void)
 	snprintf(g_p2_bin, sizeof g_p2_bin, "%s/p2d", P_ROOT);
 	g_p2_ops.p2d = g_p2_bin;
 	g_p2_ops.root = P_WEB;
+	g_p2_ops.cable_addr = plat_cable_addr();
 	p2_use(&g_p2_ops);
 }

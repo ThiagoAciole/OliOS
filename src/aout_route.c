@@ -7,6 +7,7 @@
 #include "db.h"
 #include "eq.h"
 #include "mp4c.h"
+#include "panel.h"
 #include "platform.h"
 #include "uisound.h"
 
@@ -397,11 +398,33 @@ static void ui_sounds_route(const aout_state *s)
 	bgm_route(uisound_device(s), l, r, mono);    /* menu music, the same way */
 }
 
+/* The launcher's own sound, MP4's music or the menu's, said to the device
+ * (plat_sound_clocks) as it starts and stops, and again each second while it
+ * lasts, so a DAC plugged in meanwhile is seen. Never during a game or its
+ * menu: the clocks are Diatom's from the launch (aout_before_launch) until
+ * the shelf. Every screen that routes the interface's sounds says it, the
+ * shelf through aout_apply, the menus and MP4's screens through
+ * ui_sounds_follow. */
+static int      g_sound_said = -1;
+static unsigned g_sound_said_at;
+
+static void sound_clocks_follow(void)
+{
+	bool on = !g_game_ticking && !g_in_game_menu && (mp4c_playing() || bgm_audible());
+	unsigned now = plat_now_ms();
+
+	if ((int)on == g_sound_said && now - g_sound_said_at < 1000u) return;
+	g_sound_said = on;
+	g_sound_said_at = now;
+	plat_sound_clocks(on);
+}
+
 void ui_sounds_follow(void)
 {
 	aout_state s = aout_now();
 
 	ui_sounds_route(&s);
+	sound_clocks_follow();
 }
 
 void aout_apply(bool force)
@@ -419,6 +442,7 @@ void aout_apply(bool force)
 	bool        fresh = out[0] && g_bt_link[0] && strcmp(g_bt_link, link_seen);
 
 	ui_sounds_route(&s);
+	sound_clocks_follow();
 
 	/* A USB-C DAC is mixed (the system's "usb" device), so it is not handed
 	 * over: Diatom and MP4 both have it at once, as both have the codec, and
@@ -506,6 +530,11 @@ static bool aout_fell_back(void)
  * the sink is still broken, the stall is spent inside the launch. */
 void aout_before_launch(void)
 {
+	/* The game's clocks are Diatom's from here: whatever the launcher held
+	 * for its sound is let go, and said again at the shelf */
+	g_sound_said = 0;
+	g_sound_said_at = plat_now_ms();
+	plat_sound_clocks(false);
 	g_aout_retries = 0;
 	g_aout_fallen = false;
 	g_aout_retry_at = plat_now_ms() + 5000;

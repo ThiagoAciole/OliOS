@@ -18,8 +18,11 @@ typedef enum {
 	/* the other failures' lines under the tiles */
 	LINK_SHOT_FAILED_NETWORK, LINK_SHOT_FAILED_JOIN, LINK_SHOT_FAILED_BUSY, LINK_SHOT_FAILED_GAME,
 	LINK_SHOT_FAILED_CODE,
-	/* the USB-C cable's: Host and Join, waiting, joining, its failure */
+	/* the USB-C cable's: Host and Join on the end that gives power,
+	 * waiting, joining, its failure on the end that is fed; and Host and
+	 * Join on the end that is fed, the failure on the end that gives */
 	LINK_SHOT_CABLE_TILES, LINK_SHOT_CABLE_WAITING, LINK_SHOT_CABLE_JOINING, LINK_SHOT_FAILED_CABLE,
+	LINK_SHOT_CABLE_TILES_HOST, LINK_SHOT_FAILED_CABLE_JOIN,
 	LINK_SHOT_KINDS
 } link_shot;
 

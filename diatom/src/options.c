@@ -164,6 +164,77 @@ static diatom_option *add(const char *key, const char *deflt)
 	return o;
 }
 
+void diatom_options_define(const struct retro_core_option_definition *defs)
+{
+	const struct retro_core_option_definition *d;
+
+	if (!defs || !g_active) return;
+	g_active->n = 0;
+
+	for (d = defs; d->key; d++) {
+		diatom_option *o = add(d->key, d->default_value);
+		int i;
+		if (!o) break;
+		o->desc   = d->desc;
+		o->values = d->values;
+		for (i = 0; i < RETRO_NUM_CORE_OPTION_VALUES_MAX && d->values[i].value; i++)
+			;
+		o->nvalues = i;
+		apply_pending(o);
+	}
+	log_(DIATOM_LOG_INFO, "options: core declared %d (v1)", g_active->n);
+}
+
+static const struct retro_core_option_definition *
+find_v1_def(const struct retro_core_option_definition *defs, const char *key)
+{
+	const struct retro_core_option_definition *d;
+
+	if (!defs || !key) return NULL;
+	for (d = defs; d->key; d++)
+		if (!strcmp(d->key, key)) return d;
+	return NULL;
+}
+
+void diatom_options_define_intl(const struct retro_core_options_intl *in)
+{
+	const struct retro_core_option_definition *d, *us, *local;
+	int translated = 0;
+
+	if (!in || !g_active) return;
+	us = in->us;
+	local = in->local;
+	if (!us) {
+		diatom_options_define(local);
+		return;
+	}
+	if (!local) {
+		diatom_options_define(us);
+		return;
+	}
+	g_active->n = 0;
+	for (d = us; d->key; d++) {
+		const struct retro_core_option_definition *l = find_v1_def(local, d->key);
+		diatom_option *o = add(d->key, d->default_value);
+		int i;
+
+		if (!o) break;
+		if (l && l->desc) {
+			o->desc = l->desc;
+			translated++;
+		} else {
+			o->desc = d->desc;
+		}
+		o->values = d->values;
+		for (i = 0; i < RETRO_NUM_CORE_OPTION_VALUES_MAX && d->values[i].value; i++)
+			;
+		o->nvalues = i;
+		apply_pending(o);
+	}
+	log_(DIATOM_LOG_INFO, "options: core declared %d (v1, %d translated)",
+	     g_active->n, translated);
+}
+
 void diatom_options_define_v2(const struct retro_core_options_v2 *v2)
 {
 	const struct retro_core_option_v2_definition *d;
@@ -183,6 +254,58 @@ void diatom_options_define_v2(const struct retro_core_options_v2 *v2)
 		apply_pending(o);
 	}
 	log_(DIATOM_LOG_INFO, "options: core declared %d", g_active->n);
+}
+
+static const struct retro_core_option_v2_definition *
+find_v2_def(const struct retro_core_options_v2 *v2, const char *key)
+{
+	const struct retro_core_option_v2_definition *d;
+
+	if (!v2 || !v2->definitions || !key) return NULL;
+	for (d = v2->definitions; d->key; d++)
+		if (!strcmp(d->key, key)) return d;
+	return NULL;
+}
+
+void diatom_options_define_v2_intl(const struct retro_core_options_v2 *us,
+                                   const struct retro_core_options_v2 *local)
+{
+	const struct retro_core_option_v2_definition *d;
+	int translated = 0;
+
+	if (!us || !us->definitions) {
+		diatom_options_define_v2(local);
+		return;
+	}
+	if (!local || !local->definitions) {
+		diatom_options_define_v2(us);
+		return;
+	}
+	if (!g_active) return;
+	g_active->n = 0;
+
+	/* Keys, defaults and values from us (SETOPT needs the English values).
+	 * desc from local when the core filled it for GET_LANGUAGE. */
+	for (d = us->definitions; d->key; d++) {
+		const struct retro_core_option_v2_definition *l = find_v2_def(local, d->key);
+		diatom_option *o = add(d->key, d->default_value);
+		int i;
+
+		if (!o) break;
+		if (l && l->desc) {
+			o->desc = l->desc;
+			translated++;
+		} else {
+			o->desc = d->desc;
+		}
+		o->values = d->values;
+		for (i = 0; i < RETRO_NUM_CORE_OPTION_VALUES_MAX && d->values[i].value; i++)
+			;
+		o->nvalues = i;
+		apply_pending(o);
+	}
+	log_(DIATOM_LOG_INFO, "options: core declared %d (%d translated)",
+	     g_active->n, translated);
 }
 
 /* The pre-v1 format: value is "Description; first|second|third", and the first
@@ -305,7 +428,52 @@ bool diatom_options_take_update(void)
 
 /* One line per option, for a launcher building a menu. Values are pipe-joined
  * because the protocol is tab-separated, so a tab inside a field would be
- * indistinguishable from the end of it. */
+ * indistinguishable from the end of it.
+ *
+ * Then labels=, the words the core gives each value ("MVS Europe/Asia
+ * (English)" for FBNeo's MVS_EUR), pipe-joined in the values' order, last on
+ * the line and only when some value has a label that is not its value: a
+ * menu shows "AES_JAP" otherwise. A label with a tab, a newline or a pipe in
+ * it has a space there instead. They go on whole while the line has room
+ * (proto.c sends 1022 characters of one), and a value with no label sent,
+ * or an empty one, reads as itself. */
+#define LINE_MAX_SENT 1022   /* what proto.c sends of a line */
+
+static bool has_labels(const diatom_option *o)
+{
+	int j;
+
+	for (j = 0; j < o->nvalues; j++)
+		if (o->values[j].label && o->values[j].label[0] &&
+		    strcmp(o->values[j].label, o->values[j].value))
+			return true;
+	return false;
+}
+
+static void add_labels(char *line, size_t cap, const diatom_option *o)
+{
+	size_t used = strlen(line);
+	int j;
+
+	if (used + 8 >= cap) return;
+	memcpy(line + used, "\tlabels=", 8);
+	used += 8;
+	line[used] = '\0';
+	for (j = 0; j < o->nvalues; j++) {
+		const char *l = o->values[j].label && o->values[j].label[0] ? o->values[j].label
+		                                                             : o->values[j].value;
+		size_t n = strlen(l), k;
+
+		if (used + (j ? 1 : 0) + n >= cap) break;
+		if (j) line[used++] = '|';
+		for (k = 0; k < n; k++) {
+			char c = l[k];
+			line[used++] = c == '\t' || c == '\n' || c == '\r' || c == '|' ? ' ' : c;
+		}
+		line[used] = '\0';
+	}
+}
+
 void diatom_options_emit(void)
 {
 	int i, j;
@@ -314,7 +482,7 @@ void diatom_options_emit(void)
 	diatom_proto_send("OPTIONS\tcount=%d", g_active->n);
 	for (i = 0; i < g_active->n; i++) {
 		const diatom_option *o = &g_active->opt[i];
-		char vals[512];
+		char vals[512], line[LINE_MAX_SENT + 1];
 		size_t used = 0;
 
 		vals[0] = '\0';
@@ -324,9 +492,10 @@ void diatom_options_emit(void)
 			if (n < 0) break;
 			used += (size_t)n;
 		}
-		diatom_proto_send("OPTION\tkey=%s\tvalue=%s\tdefault=%s\tvalues=%s\tdesc=%s",
-		                  o->key, o->value, o->deflt, vals,
-		                  o->desc ? o->desc : "");
+		snprintf(line, sizeof line, "OPTION\tkey=%s\tvalue=%s\tdefault=%s\tvalues=%s\tdesc=%s",
+		         o->key, o->value, o->deflt, vals, o->desc ? o->desc : "");
+		if (o->values && has_labels(o)) add_labels(line, sizeof line, o);
+		diatom_proto_send("%s", line);
 	}
 }
 

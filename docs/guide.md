@@ -12,7 +12,7 @@ the reasons behind them.
 - [Controls and menus](#controls-and-menus), [Scraper](#scraper), [Achievements](#achievements), [Screensaver](#screensaver), [Date & Time](#date--time), [Shaders](#shaders) and [in a game](#in-a-game)
 - [Languages](#languages), [Light and dark](#light-and-dark), [Screen Colors and Night Mode](#screen-colors-and-night-mode), [Battery and power](#battery-and-power) and [Rumble](#rumble)
 - [File transfer](#file-transfer), [System Update](#system-update) and [PortMaster](#portmaster)
-- [Changing discs](#changing-discs), [Player 2](#player-2), [Link Cable](#link-cable), [Audio](#audio), [Equalizer](#equalizer) and [MP4](#mp4)
+- [Changing discs](#changing-discs), [Player 2](#player-2), [Link Cable](#link-cable), [Core Settings](#core-settings), [Audio](#audio), [Equalizer](#equalizer) and [MP4](#mp4)
 - [The shelf](#the-shelf), [Delete Game](#delete-game), [Storage](#storage), [Ports](#ports) and [Coming from EmulationStation](#coming-from-emulationstation)
 - [Questions](#questions), [How it compares](#how-it-compares) and [Screens](#screens)
 
@@ -153,7 +153,9 @@ From 1.0.6, ZyperOS runs on a second handheld, the TrimUI Brick (TG3040), drawn 
 - **Install it with ZyperOS Installer.** Pick **TrimUI Brick**. The Brick's graphics and Wi-Fi need closed files made for its chips (Imagination's GPU driver and XRadio's Wi-Fi firmware), which ZyperOS does not pass on, so the installer downloads them from where they are published, Creality's Sonic Pad SDK on GitHub, checks each one, and puts them only on your card. An image writer gives the card none of them, so use the installer.
 - **Wi-Fi is built in,** so File Transfer, box art, achievements and System Update need no adapter.
 - **There since 1.1.0:** the Dreamcast, NAOMI, Atomiswave, Nintendo 64, PSP and Saturn, whose cores draw with the Brick's graphics chip; the old-screen [shaders](#shaders), in games and on ZyperOS's own screens; Border's Blur; [Screen Colors and Night Mode](#screen-colors-and-night-mode); and [Flash Drive](#plugging-into-a-computer), with the question a computer's cable asks.
-- **Not there yet:** PortMaster's ports, your own PICO-8 and Splore (FAKE-08 plays the carts), NES Player 2, the charge limit and the Brick's lights. Nobody has tried Bluetooth headphones with ZyperOS on a Brick yet.
+- **New in 1.1.1:** Wi-Fi File Transfer makes the Brick [its own network](#wi-fi-file-transfer-with-no-network) for a phone when there is no Wi-Fi around, [NES Player 2](#player-2) works over that network or the USB cable, and the [Link Cable](#link-cable) links a Game Boy game with another Brick or a Pixel 2 over Wi-Fi.
+- **Also new in 1.1.1:** PortMaster's ports, OpenBOR, your own PICO-8 and Splore, and a standalone Flycast you add, as on the Pixel 2. Over a port, the volume keys, F1 and F2 and POWER work, but MENU's in-game menu and the volume bar do not show yet: leave a port from its own menu, with **SELECT + START** in PortMaster's ports, or with **MENU + START** held. Ports that need Weston (PortMaster's Westonpack) may not start.
+- **Not there yet:** the charge limit and the Brick's lights. Nobody has tried Bluetooth headphones with ZyperOS on a Brick yet.
 - **The Brick Hammer** runs the same card, but nobody has tried one yet. The Brick Pro isn't supported yet.
 
 I don't have a Brick myself: players on [the ZyperOS Discord](https://discord.gg/Ust8sE22Tm) test it for me. If you have one, your logs help a lot (**Download logs** on File Transfer's page, or the card's `.userdata/brick/logs`).
@@ -245,7 +247,7 @@ J2ME games are the `.jar` files of the Java phones. They run on FreeJ2ME-Plus, w
 
 <img align="right" width="320" src="../res/readme/openbor.png" alt="The in-game menu over a paused OpenBOR game: the Game tab, with Continue and Quit">
 
-OpenBOR games are modules, one `.pak` file each, run by OpenBOR itself rather than a libretro core. A module that came as a folder has to be packed into a `.pak` first. The Pixel 2 only. Its buttons, and the in-game menu over it, are under [Controls and menus](#controls-and-menus).
+OpenBOR games are modules, one `.pak` file each, run by OpenBOR itself rather than a libretro core. A module that came as a folder has to be packed into a `.pak` first. On the Pixel 2 and the TrimUI Brick. Its buttons, and the in-game menu over it, are under [Controls and menus](#controls-and-menus).
 
 <br clear="right">
 
@@ -278,7 +280,7 @@ Once your PICO-8 is on the card:
 - **Hotkeys:** the ones you set (SELECT and a button, in **MENU** > **System** > **Hotkeys** or **Controls** > **Hotkeys**) work over it too: **Screenshot** saves PICO-8's own 128 x 128 picture in `Screenshots/PICO-8`, and **Reset Game**, **Quit**, **Next Shader** and **Next Display** do what they do in a game. Quick Save, Quick Load, Faster and Slower do nothing, as PICO-8 has no save states. As in a game, the cart never sees a hotkey's buttons; SELECT alone still reaches it.
 - **Auto Off** turns the handheld off after its time with no button pressed, as in a game (not on the charger). Play since the cart last saved is lost.
 
-Before your PICO-8 is on the card, Splore shows **Not installed**, and **A** opens a page that says how to add it. The TrimUI Brick gets your own PICO-8 together with its ports ([the Brick](#the-trimui-brick)); until then its PICO-8 shelf plays on FAKE-08.
+Before your PICO-8 is on the card, Splore shows **Not installed**, and **A** opens a page that says how to add it. The TrimUI Brick has your own PICO-8 from 1.1.1, together with its ports ([the Brick](#the-trimui-brick)).
 
 ### PSP
 
@@ -326,7 +328,7 @@ Dreamcast games run on flycast2021, the 2021 libretro [Flycast](https://github.c
 | **F1/F2** | brightness, everywhere, including in game |
 | **MENU** (on the systems row) | the ZyperOS menu - settings that are about the firmware |
 | **MENU** (inside a system) | that system's menu, below |
-| **MENU** (in game) | the in-game menu, in four tabs that L1 and R1 go round: **Game** (Continue, Save, Load, Undo Load after a load, Quick Slot, Disc in a game on more than one disc, Player 2 in an NES game on the Pixel 2, Link Cable in a Game Boy or Game Boy Color game on Gambatte on the Pixel 2, Achievements, Reset, Quit), **Display** (Display, Shader, Strength while the shader is an old screen, a DS game's Screens, Swap Screens and Stylus, and On-Screen Stats), **Controls** (what each button does, Pak in a Nintendo 64 game) and **Achievements** (the game's list, A opening one, or why it has none; A on the Game tab's Achievements row turns to it). See **Changing a button** below and **Player 2**. It opens when you let go, so MENU can be held for brightness, and it opens on the tab and row you left while you play the same game |
+| **MENU** (in game) | the in-game menu, in four tabs that L1 and R1 go round: **Game** (Continue, Save, Load, Undo Load after a load, Quick Slot, Disc in a game on more than one disc, Player 2 in an NES game, Link Cable in a Game Boy or Game Boy Color game on Gambatte, Core Settings, Cheats, Achievements, Reset, Quit), **Display** (Display, Shader, Strength while the shader is an old screen, a DS game's Screens, Swap Screens and Stylus, and On-Screen Stats), **Controls** (what each button does, Pak in a Nintendo 64 game) and **Achievements** (the game's list, A opening one, or why it has none; A on the Game tab's Achievements row turns to it). See **Changing a button** below and **Player 2**. It opens when you let go, so MENU can be held for brightness, and it opens on the tab and row you left while you play the same game |
 | **X** (in the in-game menu) | Quit, from any row of any tab: the game ends and the shelf comes back, as A on Quit does. The Quit row shows the X button to remind you |
 | **SELECT+R1** (in game) | quick save: a state into the Quick Slot |
 | **SELECT+L1** (in game) | quick load: the state in the Quick Slot |
@@ -336,6 +338,7 @@ Dreamcast games run on flycast2021, the 2021 libretro [Flycast](https://github.c
 | **MENU** (inside any menu) | closes the whole menu, however deep in it you are. B goes back one screen |
 | **MENU+L1** | a screenshot of the screen, on any screen: the home, a shelf, a menu. It goes to Screenshots/ZyperOS on the card and shows on the home's Screenshots group, named ZyperOS, beside your games' screenshots. In a game it is the game's own picture, as your SELECT Screenshot hotkey takes it. MENU opens the menu when it is let go, so a button pressed while it is held does not open it |
 | **MENU+L2** | locks the handheld, on any screen and in a game, as MP4's Lock Screen does: the screen goes dark and every button but the volume does nothing. Hold **SELECT+START** to unlock; a game goes on where it was. Both chords' buttons and how long you hold to unlock (0.5 to 5 s) are in **MENU > System > Hotkeys** |
+| **MENU+START**, held a second | the way out of anything: whatever runs ends (a game, saved as POWER saves it; a port; a screen that stopped answering) and the home comes back. Use it when a game or a port will not let you out |
 | **SELECT** | MP4, the music, audiobook and video player, from anywhere but a running game - the in-game menu included. Again to close it |
 | **POWER** | powers off. In a game, the game is saved first, and the next start goes straight back into it. After a crash or a power cut, the next start is the home instead. With **MENU > Power Button** on **Hold**, POWER has to be held for a second, and a press alone does nothing: a bar at the top of the screen fills while it is held, on the home, in a game and over a port |
 
@@ -345,11 +348,16 @@ Dreamcast games run on flycast2021, the 2021 libretro [Flycast](https://github.c
 |---|---|
 | **MENU** (the FUNCTION key) | opens the menu when it is let go, and works as a modifier when held |
 | **MENU+VOL** | brighter / dimmer (VOL+ / VOL-), everywhere, including in game: the Pixel 2 has no brightness keys of its own |
-| **MENU+START**, held a second | the way out of anything: whatever runs ends (a game, saved as POWER saves it; a port; a screen that stopped answering) and the home comes back. Use it when a game or a port will not let you out |
 | **L2+R2** (outside a game) | flash the battery level on the side lights, below. L2 or R2 alone is the menu music's song, and acts as it is let go, so the pair never changes the song |
 
+**On the Brick**, **L2+R2** (outside a game) flashes the battery level on its
+LEDs the same way, and L2 or R2 alone acts as it is let go, as on the Pixel 2.
+
 **The Pixel 2's four side lights** show the battery, and a few things worth a
-glance:
+glance. The Brick shows the same on its LEDs, as four groups of them, in
+colour: green for the level, red for a low battery, amber where the Pixel 2's
+bottom light is red and green at once. Which of the Brick's LEDs make each
+group is a first guess until a tester has seen them:
 
 | | |
 |---|---|
@@ -367,7 +375,9 @@ MENU > Side Lights turns the first six on or off: one switch each, and one,
 Files and Covers, for files moving and files or covers done; and Battery
 Level, which is off until you turn it on. The red flash shows through
 everything else; L2+R2 flashes the level whatever is chosen. The lights are
-on or off, with nothing between, so there is no brightness to set.
+on or off, with nothing between, so there is no brightness to set. On the
+Brick the LEDs are lit at one low brightness, and are powered only while one
+is lit.
 
 MENU means three different menus depending on where you are, and each one is
 about the thing you are looking at: the firmware on the systems row, one
@@ -523,12 +533,12 @@ than any one console:
 | **Audio Channels** | `Auto`, `Stereo`, `Mono`, `Mono left` or `Mono right` - see **Audio** below. `Auto` on a new device and after an upgrade |
 | **Equalizer** | the preset of the output in use, `Off` on a new card; **A** opens its page: the speaker's or the headphones' preset and five bands - see [Equalizer](#equalizer) |
 | **Rumble** | `Off`, `Low`, `Medium` or `Full` for every game, each step felt as you choose it - see [Rumble](#rumble). `Full` on a new card |
-| **Wi-Fi File Transfer** | the file server; needs Wi-Fi and says so when there is none. On the Pixel 2 with no network it says `Hotspot`, and makes the handheld its own network for a phone to join - see below. While a computer is on the USB cable it is **USB File Transfer** instead, at `http://zyperos.local`, or always at `10.55.0.2` on the Brick and `10.42.0.1` on the Pixel 2 |
+| **Wi-Fi File Transfer** | the file server; needs Wi-Fi and says so when there is none. With no network (on the Pixel 2 with an adapter in, and on the Brick) it says `Hotspot`, and makes the handheld its own network for a phone to join - see below. While a computer is on the USB cable it is **USB File Transfer** instead, at `http://zyperos.local`, or always at `10.55.0.2` on the Brick and `10.42.0.1` on the Pixel 2 |
 | **Date & Time** | the clock and the time zone, set with left and right - see below |
 | **Clock** | `12-hour` or `24-hour`, for the clock on the shelf and here. `12-hour` on a new device |
 | **Auto Off** | how long without a button before the device powers itself down. It waits while a long job runs (a scraper run, a System Update download, PortMaster's install, Storage measuring the card, files moving over File Transfer) and counts again from the start when the job ends. On the charger it does not power down; on the shelf the screen goes off instead, and any button (power too) lights it again. On USB File Transfer the screen goes off when nothing is moving, and only dims while files are on their way; a button, a browser coming to the page or files starting to move light it fully, and files keep moving while it is dark |
 | **Screensaver** | `Off`, `30s`, `1m`, `2m`, `5m` or `10m` with nothing pressed on the shelf before the video snaps of random games play over the whole screen, each with its game's name and system. START boots the game on screen; any other button goes back. `1m` on a new device. It never starts in a game, a menu, MP4 or File Transfer, while music plays or a long job runs, or under 20% on battery; on battery it ends by itself after 10 minutes, and Auto Off still powers the device off at its own time. With no video snaps on the card it shows covers instead, and with neither, nothing - see **Screensaver** below |
-| **Side Lights** | the Pixel 2 only: a page of switches for what the side lights show on their own, `Charging Bar`, `Low Battery`, `Volume and Brightness`, `Files and Covers` and `Achievements`, each `On` or `Off`, and the row under the cursor plays its pattern on the lights; the row says how many are on, `All on` only when every part is. L2+R2 shows the level in all four. `5 on` on a new device (Battery Level starts off) |
+| **Side Lights** | the Pixel 2 and the Brick: a page of switches for what the side lights show on their own, `Charging Bar`, `Low Battery`, `Volume and Brightness`, `Files and Covers` and `Achievements`, each `On` or `Off`, and the row under the cursor plays its pattern on the lights; the row says how many are on, `All on` only when every part is. L2+R2 shows the level in all four. `5 on` on a new device (Battery Level starts off) |
 | **System Order** | the home's systems `A to Z` by name, on a new device and after an upgrade, or by `Release Date`. Favorites stays first, then Recents, and Ports and MP4 stay last |
 | **Home Systems** | which shelves the home shows: `All`, or how many are on. A opens a switch for Favorites, Recents (the ten games played last), Collections (once you have one), Screenshots (once you have one) and every system with games; Left, Right or A turns one on or off. A hidden system leaves the home, Random Game and Search; its games stay on Favorites, Recents, Collections and the card. The last system on stays on |
 | **Appearance** | `Light`, `Dark` or `Auto`, which is dark in Night Mode's hours (**Night From** to **Until**, 9:00 PM to 7:00 AM to start) and light the rest of the day. `Light` on a new device. A handheld that had `Auto` in 1.0.5 keeps it, on the hours it had; one that 1.0.6 turned to `Light` or `Dark` keeps that - see [Light and dark](#light-and-dark) |
@@ -539,7 +549,7 @@ than any one console:
 | **Strength** | right under Shader while it is an old screen: `10%` to `100%`, how dark its lines and grid are on ZyperOS's screens. Left and right step it 10% at a time and stop at the ends. `100%` on a new device and after an upgrade |
 | **Controls** | every button and what it does, a page per place |
 | **Show Tutorial** | the tutorial a new handheld starts with, again - see [The first start](#the-first-start) |
-| **Developer Mode** | development images on the Pixel 2 only: `On` keeps the USB link to a computer always up, `Off` asks when one is plugged in - see **Plugging into a computer** |
+| **Developer Mode** | development images only: `On` keeps the USB link to a computer always up, `Off` asks when one is plugged in - see **Plugging into a computer** |
 | **About ZyperOS** | two pages: version, address, charge and uptime; then storage and estimated battery health |
 
 The Pixel 2 has no radio, so the rows that need Wi-Fi show only while a
@@ -789,12 +799,13 @@ and Play Time need no network at all.
 
 ### Wi-Fi File Transfer with no network
 
-On the Pixel 2 with a Wi-Fi adapter in and no network joined - Wi-Fi off,
-or on with nothing in range - Wi-Fi File Transfer makes the handheld its own
-Wi-Fi network for as long as the screen is open. The row says `Hotspot`.
+On the Pixel 2 with a Wi-Fi adapter in, or on the Brick, with no network
+joined - Wi-Fi off, or on with nothing in range - Wi-Fi File Transfer makes
+the handheld its own Wi-Fi network for as long as the screen is open. The
+row says `Hotspot`.
 
 1. Open **Wi-Fi File Transfer**. The screen shows a QR code, the network's name
-   (`ZyperOS-` and four characters of the adapter's address), its password and
+   (`ZyperOS-` and four characters of the radio's address), its password and
    the PIN. **B** closes it.
 2. Point the phone's camera at the code and join the network it offers. A
    laptop joins by the name and the password instead.
@@ -813,7 +824,12 @@ Internet**, and open `10.42.1.1` in Safari; on Android, tap the menu, then **Use
 this network as is**, and open `10.42.1.1` in Chrome. The phone has no
 internet on this network; it comes back when the phone leaves it.
 
-The adapter needs a driver that can be an access point. The TL-WN725N v2/v3
+On the Brick the network is its own Wi-Fi chip's (the XR829), with nothing
+to plug in. Opening the screen takes a few seconds more than on the Pixel
+2, as the chip starts again without the Wi-Fi's own program; it starts again
+once more as the screen closes.
+
+On the Pixel 2 the adapter needs a driver that can be an access point. The TL-WN725N v2/v3
 (RTL8188EUS) can, with Realtek's own driver, which plastron gives it. AC1200
 USB adapters on the kernel's rtw88 (8822BU, such as Edimax EW-7822ULC /
 `7392:b822`) use the same hostapd path; try Wi-Fi File Transfer with no
@@ -1214,7 +1230,7 @@ ZyperOS speaks English, 简体中文, Español, Português (Brasil), Français, 
 
 ## Light and dark
 
-ZyperOS has two themes, Beard in light and Salt & Pepper in dark. **MENU > Display > Appearance** chooses `Light`, `Dark` or `Auto`, and the first start asks Light or Dark too. Auto is dark in Night Mode's hours and light the rest of the day: set the hours with **Night From** and **Until** on the **Night Mode** page (9:00 PM to 7:00 AM to start), whether Night Mode itself is on or not. Auto only follows those hours: Night Mode still decides the warmth on its own, and nothing in Night Mode changes when you pick or leave Auto. At Night From and Until the theme turns together with Night Mode's warmth, in the menus and under a game, and on the Pixel 2 the boot screen follows it. Every screen follows it. The File Transfer page follows the phone or computer it is open on instead. For the night, the Pixel 2 has **Night Mode** on the same tab: it warms the whole screen, always or by the same hours, and never changes the theme.
+ZyperOS has two themes, Beard in light and Salt & Pepper in dark. **MENU > Display > Appearance** chooses `Light`, `Dark` or `Auto`, and the first start asks Light or Dark too. Auto is dark in Night Mode's hours and light the rest of the day: set the hours with **Night From** and **Until** on the **Night Mode** page (9:00 PM to 7:00 AM to start), whether Night Mode itself is on or not. Auto only follows those hours: Night Mode still decides the warmth on its own, and nothing in Night Mode changes when you pick or leave Auto. At Night From and Until the theme turns together with Night Mode's warmth, in the menus and under a game, and on the Pixel 2 the boot screen follows it. Every screen follows it. The File Transfer page follows the phone or computer it is open on instead. For the night, **Night Mode** is on the same tab: it warms the whole screen, always or by the same hours, and never changes the theme.
 
 **MENU > Display > Theme** makes them yours: an accent from ten (lime, green, teal, blue, purple, pink, red, orange, yellow and silver), a background for each theme (warm, neutral or cool grey in light; black, deep blue or dark grey in dark), the folders' color (System Colors, each folder in its system's own, or one of the ten accents for every folder), rounded or square corners, and Zyper on or off. Both themes are drawn small at the top as you change them, and **Reset to Default** puts them back. ZyperOS works out every other color from the two you pick and keeps every word at the contrast it has as it ships.
 
@@ -1278,7 +1294,7 @@ In a game, the in-game menu's **Display** tab has a **Screen Colors** row too: A
 
 ### Battery care
 
-A battery too low to start says so and charges first; a charger plugged in while the Pixel 2 is off shows the charge and the time to full (hold POWER to start); **Getting hot** warns before the handheld slows down to cool, over a game or a port; and **MENU > Charge Limit** stops charging at 80, 85 or 90% to keep the battery young, and holds it within 2 points of the limit on the cable (78 to 80% at 80%). Need it all for a trip? **Y** on the charging screen charges to 100% this time; the limit is back when the cable comes out.
+A battery too low to start says so and charges first; a charger plugged in while the Pixel 2 or the TrimUI Brick is off shows the charge and the time to full (hold POWER to start; on a Brick, on a card written with ZyperOS Installer from 1.1.1 on, as the start that shows it lives in the card's boot loader, which System Update does not change); **Getting hot** warns before the handheld slows down to cool, over a game or a port; and **MENU > Charge Limit** stops charging at 80, 85 or 90% to keep the battery young, and holds it within 2 points of the limit on the cable (78 to 80% at 80%), on the Pixel 2 and the Brick. Need it all for a trip? **Y** on the charging screen charges to 100% this time; the limit is back when the cable comes out.
 
 ### Clocks per system
 
@@ -1303,6 +1319,12 @@ Cheats are RetroArch's `.cht` files: libretro's cheat list, or a file of your ow
 **On the shelf**, a game with cheats on says `2 cheats on` under its name, after its play time and achievements. **Starting a game** with cheats on shows a pop-up, `2 cheats on`, so none is forgotten. A game that stopped by itself last time with cheats on asks whether to start without them; **Without Cheats** starts it with none this time and keeps them set for later.
 
 Whether a code works is up to the game's emulator core: a cheat in the list that the core cannot use does nothing. A cheat can also break a game or its save, so save a state before you try one.
+
+## Core Settings
+
+In a game, **MENU > Core Settings** (on the Game tab, over Cheats) lists the options of the core that runs it, with the core's own names for them and their values. **LEFT** and **RIGHT** change one, and **A** opens the list when there are more than two. A value is kept for that system and goes to the core at once; the next game of the system starts with it too. Putting an option back to its default forgets it. Some options take effect only when the game starts again (the core's name for those often says "Restart"): **Reset** starts it again.
+
+**Neo Geo mode.** On the Neo Geo shelf, **Neo-Geo mode** (FinalBurn Neo's option) picks the BIOS a game boots with, so the game plays as on an arcade cabinet (MVS) or on the home console (AES): **Use bios set in BIOS dipswitch** (as it starts, the game's own default), **MVS Europe/Asia (English)**, **MVS USA (English - Censored)**, **MVS Japan (Japanese)**, **AES Europe/Asia (English)**, **AES Japan (Japanese)** or **UNIBIOS** (the Universe BIOS). It takes effect at **Reset** or the next start. The BIOS comes from `neogeo.zip` in `Bios/`: AES Europe/Asia needs `neo-epo.bin` in it, AES Japan `neo-po.bin`, and UNIBIOS one of the `uni-bios_*.rom` files. When the file for a mode is not in `neogeo.zip`, FinalBurn Neo plays the game with its default BIOS instead, MVS Asia/Europe, and the menu does not say so. A game that needs a BIOS of its own does not show the option.
 
 ## File transfer
 
@@ -1462,8 +1484,8 @@ starts it again.
 
 ### SSH over the cable
 
-While **USB File Transfer** is open on the Pixel 2, the computer on the
-cable can also open a shell on the handheld:
+While **USB File Transfer** is open on the Pixel 2 or the Brick, the
+computer on the cable can also open a shell on the handheld:
 
 ```
 ssh root@zyperos.local
@@ -1476,7 +1498,7 @@ handheld your key once, with the PIN:
 ssh-copy-id root@zyperos.local
 ```
 
-The key stays on the card, in `.userdata/pixel2/ssh/`, with the handheld's
+The key stays on the card, in `.userdata/pixel2/ssh/` (`brick` on the Brick), with the handheld's
 own host key, so the computer knows it the next time. The screen's **SSH**
 row says `Waiting`, or how many are signed in. SSH only listens on the
 cable's address, never on Wi-Fi, and only while the screen is open: closing
@@ -1566,7 +1588,7 @@ is kept, so the offer never comes back.
 **Developer Mode** (MENU, under Show Tutorial, development images only) keeps
 the link on whenever a computer is plugged in, with no question, so
 `ssh root@10.42.0.1` with the developer's key always works. It is on by
-default, and kept on the card as `.userdata/pixel2/developer`, which the
+default, and kept on the card as `.userdata/pixel2/developer` (`brick` on the Brick), which the
 system reads at boot. A release image has no Developer Mode: it never turns
 the link on at boot, whatever that file says.
 
@@ -1617,8 +1639,8 @@ and neither has a system whose emulator has no disc tray.
 
 ## Player 2
 
-On the Pixel 2, a friend can play an NES game with you as player 2, on
-their phone or on a computer, with nothing to install. The handheld's own
+On the Pixel 2 and the Brick, a friend can play an NES game with you as
+player 2, on their phone or on a computer, with nothing to install. The handheld's own
 buttons stay player 1, and the sound stays on the handheld.
 
 <div align="center">
@@ -1639,9 +1661,9 @@ opens its page over the paused game:
 
 | | |
 |---|---|
-| **With a Wi-Fi adapter in** | the page says a friend plays on a Wi-Fi network just for this game. **A** makes the handheld its own Wi-Fi network, as File Transfer does with no network around, and shows its QR code, the network's name and its password. The friend points the phone's camera at the code and joins; the game opens on the phone by itself, in its sign-in sheet. If it does not, open `10.42.1.1/play` in the phone's browser, which the page says under the password |
-| **With a computer on the USB cable** | **A** brings up the cable's link, as USB File Transfer does, and the page says to open `zyperos.local/play` on the computer (`10.42.0.1/play` works too). Windows 10 has no driver for the link, as for USB File Transfer |
-| **With neither** | the page says to plug in a Wi-Fi adapter or a computer, and A does nothing until you do. The page sees one plugged in while it is open |
+| **With Wi-Fi** (an adapter in, on the Pixel 2; always, on the Brick) | the page says a friend plays on a Wi-Fi network just for this game. **A** makes the handheld its own Wi-Fi network, as File Transfer does with no network around, and shows its QR code, the network's name and its password. The friend points the phone's camera at the code and joins; the game opens on the phone by itself, in its sign-in sheet. If it does not, open `10.42.1.1/play` in the phone's browser, which the page says under the password |
+| **With a computer on the USB cable** | **A** brings up the cable's link, as USB File Transfer does, and the page says to open `zyperos.local/play` on the computer (`10.42.0.1/play` on the Pixel 2 and `10.55.0.2/play` on the Brick work too). Windows 10 has no driver for the link, as for USB File Transfer |
+| **With neither** (a Pixel 2 with no adapter in) | the page says to plug in a Wi-Fi adapter or a computer, and A does nothing until you do. The page sees one plugged in while it is open |
 
 Under that, a line for player 2: `Off`, `Waiting` or `Connected`. **B**
 closes the page and **Continue** goes back to the game with Player 2 on. A
@@ -1712,21 +1734,22 @@ It needs the page over HTTPS, which comes with a later update.
 
 ## Link Cable
 
-On two Pixel 2s, a Game Boy or Game Boy Color game can be linked as by the
+On two handhelds, a Game Boy or Game Boy Color game can be linked as by the
 Game Boy's link cable: trade and battle in Pokémon, or play Tetris against
-each other. Each Pixel 2 needs a Wi-Fi adapter in, and the game runs on
+each other. Two Pixel 2s, two Bricks, or a Pixel 2 and a Brick: each Pixel 2
+needs a Wi-Fi adapter in, and a Brick's Wi-Fi is built in. The game runs on
 **Gambatte**: in the Game Boy's (or the Game Boy Color's) system menu, set
 **Core** to gambatte. mGBA has no link.
 
 1. Start the same game on both, or two that link (Pokémon Red and Blue).
 2. On one: MENU, then **Link Cable** on the Game tab, then **Host**. It makes
-   its own Wi-Fi network, says its name, `Pixel 2 7F2A`, and shows a code of
-   four digits, `4821`. The code is new each time it hosts.
-3. On the other: MENU, **Link Cable**, **Join**. It looks for a Pixel 2 that
+   its own Wi-Fi network, says its name, `Pixel 2 7F2A` or `Brick 7F2A`, and
+   shows a code of four digits, `4821`. The code is new each time it hosts.
+3. On the other: MENU, **Link Cable**, **Join**. It looks for a handheld that
    hosts and lists it; choose it with **A**, type the four digits the first
    one shows (the keyboard's top row), and press **START**.
 4. Both close their menus by themselves and the games go on, linked. A
-   notice says **Linked with Pixel 2 ...** on each. Use the link in the game
+   notice says **Linked with Pixel 2 ...** (or **Brick ...**) on each. Use the link in the game
    as with a real cable (in Pokémon, the Cable Club).
 
 Four digits are quick to type, not strong: someone nearby who records the
@@ -1734,15 +1757,25 @@ handhelds joining could find the code. So while the link is up, nothing else
 of the handheld's (Developer Mode's SSH over Wi-Fi among it) answers on its
 network.
 
-**With a USB-C cable instead:** take the Wi-Fi adapters out and join the two
-Pixel 2s with one USB-C to USB-C cable. The page then says the link goes over
-the cable, with no code. Choose **Host** on one first, then **Join** on the
-other: the one that joins gives the other power for as long as they are
-linked, so its battery goes down faster. The port stays powering the other
-until you pull the cable out.
+**With a USB-C cable instead** (two Pixel 2s only: the Brick's port cannot
+power another handheld): take the Wi-Fi adapters out and join the two
+Pixel 2s with one USB-C to USB-C cable. The cable itself picks which one
+gives the power, each time it goes in, and that one joins first:
+
+1. Open MENU on both. On one, **Link Cable** shows `Off` and its page says
+   **Join here first**; on the other it says `Needs Wi-Fi`, since it sees
+   nothing on its port until it gets power.
+2. On the first one, choose **Join**. It gives the other one power for as
+   long as they are linked, so its battery goes down faster.
+3. On the other one, the row changes to `Off`: open **Link Cable** and choose
+   **Host**. The two link with no code.
+
+If both rows say `Needs Wi-Fi`, or the wrong choice only makes a sound, pull
+the cable out and put it back in. The port stays powering the other until
+you pull the cable out.
 
 The row says `Off`, `Waiting` (hosting, nobody yet), `Linked` or `Lost`.
-With no adapter in, it says `Needs Wi-Fi`. The two games run in step, so
+With no adapter in a Pixel 2, it says `Needs Wi-Fi`. The two games run in step, so
 while a menu is open on one, the other's game stands still at its next
 transfer on the link; after ten seconds it gives that transfer up, as if the
 cable were pulled out, and the link comes back once the menu closes. If the other one goes
@@ -2374,7 +2407,7 @@ Open **MENU > Wi-Fi File Transfer** (**USB File Transfer** over the USB cable), 
 
 A start normally reaches the home in about 2 seconds. If it takes longer, the boot screen says what it is doing after 5 seconds ("Checking the card · C3"), and after 20 seconds "Taking longer than usual" and what to do: if it stays like that, hold **POWER** for 10 seconds and turn the handheld on again. Testers can hold **SELECT** for 2 seconds on the boot screen to see the system's latest lines.
 
-If a start never finished, or the handheld froze while you played, and it was restarted, Zyper says so once on the home, with a short code such as **K1W · 0.6 s**: where it stopped (K1 is the kernel before the card was found, C3 the card's check, L1 ZyperOS starting, H while playing) and why (W a watchdog, P a crash). **MENU > About ZyperOS** keeps that code as **Last Restart** for 30 days. The full report is in your logs ([above](#sending-the-logs)) and, on the Pixel 2, in `zyperos-crash.txt` on the card's PX2BOOT drive; sending it with the code on the Discord helps find the cause.
+If a start never finished, or the handheld froze while you played, and it was restarted, Zyper says so once on the home, with a short code such as **K1W · 0.6 s**: where it stopped (K1 is the kernel before the card was found, C3 the card's check, L1 ZyperOS starting, H while playing) and why (W a watchdog, P a crash). **MENU > About ZyperOS** keeps that code as **Last Restart** for 30 days. The full report is in your logs ([above](#sending-the-logs)) and in `zyperos-crash.txt` on the card's boot drive (PX2BOOT on the Pixel 2, BRICKBOOT on the Brick); sending it with the code on the Discord helps find the cause.
 
 ## How it compares
 

@@ -166,14 +166,15 @@ def ensure_built(build=True):
     if build and subprocess.run(["make", "-C", str(ROOT / "diatom"), "--no-print-directory",
                                  "BUILD=build/gblink", "all"], stdout=subprocess.DEVNULL).returncode:
         sys.exit("Diatom did not build")
-    core = None
-    for ext in ("dylib", "so"):
-        p = ROOT / f"build-native/gblink/gambatte_libretro.{ext}"
-        if p.exists(): core = p
+    if os.environ.get("GBLINK_CORE"):
+        return Path(os.environ["GBLINK_CORE"])
+    # build-native/gblink's, or the one in this user's cache, built if need be
+    path = ["sh", str(ROOT / "tools/gblink-core.sh"), "--path"]
+    core = subprocess.run(path, stdout=subprocess.PIPE, text=True).stdout.strip()
     if not core:
-        subprocess.run(["sh", str(ROOT / "tools/gblink-core.sh")], check=True)
-        core = next((ROOT / "build-native/gblink").glob("gambatte_libretro.*"))
-    return core
+        subprocess.run(path[:2], check=True)
+        core = subprocess.run(path, stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
+    return Path(core)
 
 
 def main():
@@ -271,7 +272,18 @@ def main():
         ask(f"shot {keep}/1-tiles.png")
         on_cable = logged("On the USB-C cable")
         print("the Link Cable page:", "the cable's tiles" if on_cable else "NOT the cable's (see 1-tiles.png)")
-        tap("right")
+        # Join, as the page offers it: on the end of the cable that gives
+        # the power (desk mode's, the joiner's) the page opens on Join, and
+        # Host is refused there; a page that opens on Host is moved to Join
+        opens = wait_for("link: the page opens on ", 3)
+        tile = ""
+        if opens:
+            for l in logpath.read_text(errors="replace").splitlines():
+                if l.startswith("link: the page opens on "):
+                    tile = l[len("link: the page opens on "):].split(" ", 1)[0]
+        print("the page opens on:", tile or "NOTHING SAID (see the log)")
+        if tile == "Host":
+            tap("right")
         tap("a")
         joined = wait_for("link: joining on the cable", 5)
         print("Join:", "joining on the cable" if joined else "NOTHING (see the log)")

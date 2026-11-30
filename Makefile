@@ -893,12 +893,12 @@ build-native/sysupdate-check: tools/sysupdate-check.c src/sysupdate.c src/sysupd
 # Your PICO-8 (src/pico8.c): the zip's rules, a zip copied by hand taken
 # out (zips the check writes itself, never Lexaloffle's files), Splore's entry
 # and the page's words; and its picture (src/p8draw.h): each Display mode
-# Diatom's rect for a 128 x 128 picture, and sd/pixel2/PICO-8.sh, run with a
+# Diatom's rect for a 128 x 128 picture, and sd/zyperos/PICO-8.sh, run with a
 # stand-in pico8_64, handing that rect (-draw_rect) and filter to it
 check-pico8: build-native/pico8-check
 	@./build-native/pico8-check
 
-# Your PICO-8's wget (sd/pixel2/PICO-8-wget.sh, ZyperOS/pico8/bin/wget):
+# Your PICO-8's wget (sd/zyperos/PICO-8-wget.sh, ZyperOS/pico8/bin/wget):
 # Splore's wget calls handed to curl, with HTTPS and the certificates
 # checked, against a stand-in curl and system wget
 check-pico8-wget:
@@ -960,7 +960,7 @@ check-pico8-quit:
 # Your PICO-8's Shader and Border (src/p8fx.h), all but the drawing: the
 # look file, the shaders PICO-8 is offered (the launcher's SHADERS for its
 # shelf) and Next Shader on a scratch database, its picture out of PICO-8's
-# preblit (build-native/p8fx-check); sd/pixel2/PICO-8.sh loading p8fx.so
+# preblit (build-native/p8fx-check); sd/zyperos/PICO-8.sh loading p8fx.so
 # first, with a stand-in pico8_64; and the real launcher in desk mode's dummy
 # window as portkeys starts it over PICO-8: its Display tab's Border, Shader
 # and Strength rows in a game's order, each kept and written for the shim, Your
@@ -991,7 +991,7 @@ build-native/mp4hand-check: tools/mp4hand-check.c src/mp4hand.c src/mp4hand.h sr
 
 build-native/pico8-check: tools/pico8-check.c src/pico8.c src/pico8.h src/sysupdate.h src/library.h \
                           src/p8draw.c src/p8draw.h src/dmodefit.c src/dmodefit.h diatom/src/scale.c \
-                          sd/pixel2/PICO-8.sh $(I18N_SRC) FORCE
+                          sd/zyperos/PICO-8.sh $(I18N_SRC) FORCE
 	@mkdir -p build-native
 	$(CC) -std=gnu11 -Wall -Wextra -O1 -g -Idiatom/src -Idiatom/include -o $@ tools/pico8-check.c src/pico8.c \
 	      src/p8draw.c src/dmodefit.c diatom/src/scale.c $(I18N_SRC) -lz
@@ -1060,6 +1060,11 @@ check-wifi-watch:
 # line about the battery at the start copied into the start's log
 check-launch-start:
 	@sh tools/launch-start-check.sh
+
+# launch.sh's sweep of a computer's files (card_sweep): only on a card with no
+# mark, or a computer's folder at its top, and never in .userdata or .cheevos
+check-cardsweep:
+	@sh tools/cardsweep-check.sh
 
 # File Transfer's way in and heading: the address first, over the cable as
 # over Wi-Fi, read off the launcher's own shots
@@ -1183,7 +1188,7 @@ build-native/autotheme-check: tools/autotheme-check.c src/theme.c src/theme.h sr
 check-boottheme: build-native/boottheme-check
 	@./build-native/boottheme-check
 
-build-native/boottheme-check: tools/boottheme-check.c src/boottheme.c src/boottheme.h FORCE
+build-native/boottheme-check: tools/boottheme-check.c src/boottheme.c src/boottheme.h src/bootmount.h FORCE
 	@mkdir -p build-native
 	$(CC) -std=gnu11 -Wall -Wextra -O1 -g -o $@ tools/boottheme-check.c src/boottheme.c
 
@@ -1224,11 +1229,13 @@ build-native/zyperos-update: $(UPDATE_SRC) update/update.h FORCE
 # file only when the database cannot be read - against scratch databases that
 # are missing, empty, not databases or locked. SQLite, no SDL, no device.
 # MENU+START's chord (tools/zychord.h): a second's hold, either order, once
-# per hold, nothing for a tap of both
+# per hold, nothing for a tap of both; and MENU and START from each
+# handheld's input table
 check-zyhome: build-native/zyhome-check
 	@./build-native/zyhome-check
 
-build-native/zyhome-check: tools/zyhome-check.c tools/zychord.h
+build-native/zyhome-check: tools/zyhome-check.c tools/zychord.h src/device/devinput.h src/device/evcode.h \
+                           src/device/pixel2_input.h src/device/brick_input.h src/device/r36s_input.h
 	@mkdir -p build-native
 	@$(CC) -Wall -Wextra -Werror -std=gnu11 -o $@ tools/zyhome-check.c
 
@@ -1959,6 +1966,12 @@ check-rootswitch:
 check-datapart:
 	@sh tools/datapart-check.sh
 
+# The card's check as the boot screen is told of it (the splash's
+# cardcheck.sh, which each datapart sources): the measure, the splash's
+# line, the total kept on the boot partition for the same card only
+check-cardcheck:
+	@sh tools/cardcheck-check.sh
+
 # The Brick's start checking its closed files against its image's lists: a
 # card without them all can't start ZyperOS, and the splash says so
 check-brick-closed:
@@ -2398,9 +2411,12 @@ check-device-compile:
 		diatom/port/pixel2.c diatom/port/rumble_evdev.c diatom/port/panelgamma.c; \
 	echo "  diatom: port/r36s.c (port/pixel2.c with the R36S's keys)"; \
 	$(CC) $$F $$D $$(pkg-config --cflags sdl2 egl glesv2 gbm libdrm) diatom/port/r36s.c; \
-	echo "  portkeys: tools/portkeys.c, the Pixel 2's keys, bar and motor over a port, whole"; \
-	$(CC) $$F -Isrc -Idiatom/src -Idiatom/include tools/portkeys.c tools/pkkeys.c tools/pkfeel.c src/menukeys.c src/hotkeys.c \
-		tools/pkshutter.c src/pcm_out.c; \
+	echo "  portkeys: tools/portkeys.c, whole, with each handheld's hardware (tools/pkdev_<backend>.c)"; \
+	for d in pixel2 brick; do \
+		$(CC) $$F -Isrc -Idiatom/src -Idiatom/include -DZYPEROS_PROFILE=device_profile_$$d \
+			tools/portkeys.c tools/pkkeys.c tools/pkfeel.c src/menukeys.c src/hotkeys.c \
+			tools/pkshutter.c src/pcm_out.c tools/pkdev.c tools/pkdev_$$d.c; \
+	done; \
 	echo "  launcher: every src/*.c and src/ds/*.c as a device builds them (mk/cross.mk, no ZYPEROS_DESK),"; \
 	echo "    a call to an undeclared function an error, as plastron's GCC makes it"; \
 	mkdir -p build-native/device-compile; \
@@ -2977,6 +2993,17 @@ build-native/coreopts-check: tools/coreopts-check.c src/coreopts.c src/coreopts.
 	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g -Isrc \
 	      -o $@ tools/coreopts-check.c src/coreopts.c src/db.c src/atomic.c src/strength.c \
 	      src/device/pixel2_coreopts.c -lsqlite3 -lpthread
+
+# Core Settings page helpers (src/coreopt_defs.h): OPTION parse, no baked-in
+# seed, empty whitelist = all, value cycle, cache round-trip, coreopt.<TAG>.key.
+check-coreopts-page: build-native/coreopts-page-check
+	@./build-native/coreopts-page-check
+
+build-native/coreopts-page-check: tools/coreopts-page-check.c src/coreopt_defs.c src/coreopt_defs.h \
+                                  src/atomic.c src/atomic.h FORCE
+	@mkdir -p build-native
+	$(CC) -std=gnu11 -Wall -Wextra -D_GNU_SOURCE -O1 -g -Isrc \
+	      -o $@ tools/coreopts-page-check.c src/coreopt_defs.c src/atomic.c
 
 # MP4's settings under its own name (src/mp4keys.h): a handheld's "muse."
 # settings from before 1.1.0 moved under "mp4." at its first start, each

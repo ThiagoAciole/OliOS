@@ -13,6 +13,7 @@
 #include "clock.h"
 #include "clock_screen.h"
 #include "collect_screen.h"
+#include "coreopts_page.h"
 #include "ctltab.h"
 #include "ctltab_screen.h"
 #include "hotkeys_screen.h"
@@ -117,6 +118,7 @@ int shot_tab_from = -1, shot_tab_ms;
 const char *shot_look, *shot_look_page;
 int shot_homesys = -1;     /* --homesys-page ROW: MENU > Home Systems' page */
 int shot_lights = -1;      /* --lights-page ROW: MENU > Side Lights' page */
+int shot_coreopts = -1;    /* --coreopts-page ROW: Core Settings host shot */
 int shot_look_row;
 int shot_kb, shot_kb_layer;
 static keyboard_transition shot_keyboard;
@@ -1904,6 +1906,7 @@ static void shot_compose_once(app *a)
 	if (shot_look_page) shot_draw_look(a);
 	if (shot_homesys >= 0) homesys_shot_draw(a, shot_homesys);
 	if (shot_lights >= 0) lights_shot_draw(a, shot_lights);
+	if (shot_coreopts >= 0) coreopts_shot_draw(a, shot_coreopts);
 	if (shot_slots) shot_draw_slots(a);
 	if (shot_cheats_crash) cheats_crash_shot(a);
 	if (shot_gamemenu && a->sys.count > 0 && !shot_look_over_game(a)) shot_draw_gamemenu(a);

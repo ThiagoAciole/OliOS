@@ -6860,6 +6860,10 @@ int main(int argc, char *argv[])
 		 * (src/lights_screen.c) */
 		else if (!strcmp(argv[i], "--lights-page") && i + 1 < argc)
 			shot_lights = atoi(argv[++i]);
+		/* --coreopts-page ROW: Core Settings drawn for a host shot
+		 * (src/coreopts_page.c), definitions from the userdata fixture */
+		else if (!strcmp(argv[i], "--coreopts-page") && i + 1 < argc)
+			shot_coreopts = atoi(argv[++i]);
 		else if (!strcmp(argv[i], "--look-page") && i + 1 < argc) {
 			shot_look_page = argv[++i];
 			if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9')
@@ -7102,7 +7106,7 @@ int main(int argc, char *argv[])
 				i++;
 			}
 		}
-		/* --gm-tab N: the in-game menu's tab, 0 Game, 1 Display, 2 Controls */
+		/* --gm-tab N: 0 Game, 1 Display, 2 Controls, 3 Achievements */
 		else if (!strcmp(argv[i], "--gm-tab") && i + 1 < argc) shot_gamemenu_tab = atoi(argv[++i]);
 		/* --dmode NAME: every system's display mode, for a shot of its row
 		 * and its caption (display.<TAG>'s value: stretch, aspect, ...) */

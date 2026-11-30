@@ -2771,7 +2771,9 @@ menu_result sysmenu_key(app *a, void *ctx, in_button key, int sel)
 		                * the update program has the row */
 		               .update = up_have() ? "" : NULL,
 		               .no_strength = !screen_strength_shown(),
-		               .no_shader = !plat_gpu_shaders() };
+		               .no_shader = !plat_gpu_shaders(),
+		               .no_night = !plat_night_here(),
+		               .no_rumble = !plat_has_rumble() };
 		pm_row ids[PM_ROWS];
 		int n = sys_menu_tab_rows(&dev, (pm_tab)g_tabs.at, ids);
 
@@ -3082,7 +3084,9 @@ void zyperos_menu_for(app *a, int screen)
 		               .no_usb_wait = !usb_wait_row(),
 		               .update = up_have() ? "" : NULL,
 		               .no_strength = !screen_strength_shown(),
-		               .no_shader = !plat_gpu_shaders() };
+		               .no_shader = !plat_gpu_shaders(),
+		               .no_night = !plat_night_here(),
+		               .no_rumble = !plat_has_rumble() };
 		pm_row ids[PM_ROWS];
 		int n, k;
 

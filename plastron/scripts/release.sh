@@ -79,12 +79,17 @@ if [ "$DEVICE" = pixel2 ]; then
 			exit 1
 		fi
 	done
-	# And every library PortMaster's ports and runtimes load from the system
-	# (board/zyperos/ports-libs.txt) and every command their scripts run
-	# from it (ports-cmds.txt): one missing stops each port that needs it.
-	# The Brick runs no ports yet (ZyperOS's sd/brick/device.sh, HAS_PORTS=0).
-	if ! sh /src/scripts/ports-libs.sh "$OUTPUT/target"; then
-		echo "release: a library or command the ports need is not in the image (board/zyperos/ports-libs.txt, ports-cmds.txt)" >&2
+fi
+# And on a system with the ports' part (board/zyperos/ports.config, which
+# brings bash), every library PortMaster's ports and runtimes load from the
+# system (board/zyperos/ports-libs.txt, and the board's own list where it
+# has one) and every command their scripts run from it (ports-cmds.txt):
+# one missing stops each port that needs it. The Pixel 2's and the Brick's.
+if grep -q '^BR2_PACKAGE_BASH=y' "$OUTPUT/.config"; then
+	BOARD_PORTS=/src/buildroot/board/$BOARD/ports-libs.txt
+	[ -f "$BOARD_PORTS" ] || BOARD_PORTS=
+	if ! sh /src/scripts/ports-libs.sh "$OUTPUT/target" $BOARD_PORTS; then
+		echo "release: a library or command the ports need is not in the image (board/zyperos/ports-libs.txt, ports-cmds.txt${BOARD_PORTS:+, $BOARD_PORTS})" >&2
 		exit 1
 	fi
 fi

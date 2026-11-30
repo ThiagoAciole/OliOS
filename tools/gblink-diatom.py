@@ -27,8 +27,8 @@ game's own screen (SAVE's preview=, the frame as Diatom has it).
         second, bye at the end. In a window: Enter is START, arrows the
         d-pad, Z and X are B and A. Ctrl-C ends it.
 
-The core is GBLINK_CORE, or build-native/gblink/gambatte_libretro.{dylib,so}
-(tools/gblink-core.sh). Diatom is diatom/build/gblink/diatom (make
+The core is GBLINK_CORE, or build-native/gblink/gambatte_libretro.{dylib,so},
+or the one tools/gblink-core.sh built into this user's cache. Diatom is diatom/build/gblink/diatom (make
 check-gblink builds it there).
 """
 import argparse, os, select, shutil, signal, socket, struct, subprocess, sys, tempfile, time
@@ -60,11 +60,12 @@ def opt_lines(role, addr):
 
 
 def default_core():
+    """GBLINK_CORE, or build-native/gblink's, or the one in this user's cache
+    (tools/gblink-core.sh --path)"""
     if os.environ.get("GBLINK_CORE"): return os.environ["GBLINK_CORE"]
-    for ext in ("dylib", "so"):
-        p = os.path.join(ROOT, "build-native", "gblink", f"gambatte_libretro.{ext}")
-        if os.path.exists(p): return p
-    return None
+    r = subprocess.run(["sh", os.path.join(ROOT, "tools", "gblink-core.sh"), "--path"],
+                       stdout=subprocess.PIPE, text=True)
+    return r.stdout.strip() or None
 
 
 def read_bmp(path):

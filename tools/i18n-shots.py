@@ -143,8 +143,10 @@ class Strings:
 # Output's "auto (speaker)", and the reason a scraper's run passed a system
 # over in "NES: no such folder" (art.problem), and a month's short name and
 # AM or PM in MENU's Date & Time row ("Jan 15, 10:08", clock.label_24h) and
-# in a save slot's moment ("Aug 20 1:00:00 PM", slots.when)
-COMPOSED = ("controls.page.", "audio.", "art.why_", "clock.short_", "clock.am", "clock.pm", "slots.jan",
+# in a save slot's moment ("Aug 20 1:00:00 PM", slots.when), and the key
+# Zyper names in the tutorial's answer ("That's Left on the right stick. Try
+# LEFT or RIGHT.", tour.wrong.stick)
+COMPOSED = ("controls.page.", "audio.", "tour.key.", "art.why_", "clock.short_", "clock.am", "clock.pm", "slots.jan",
             "slots.feb", "slots.mar", "slots.apr", "slots.may", "slots.jun", "slots.jul", "slots.aug",
             "slots.sep", "slots.oct", "slots.nov", "slots.dec", "slots.am", "slots.pm")
 
@@ -441,10 +443,14 @@ EXTRA = {
     # of the step's title, line and note in every language (the note yields
     # where the answer's bubble would meet it), the longest names chosen
     "tour-welcome-wrong": ("demo", "PS1", ["--tour", "welcome", "3000", "--tour-wrong", "b", "420"]),
-    "tour-move-wrong": ("demo", "PS1", ["--tour", "move", "3000", "--tour-wrong", "the right stick", "420"]),
+    "tour-move-wrong": ("demo", "PS1", ["--tour", "move", "3000", "--tour-wrong", "Left on the right stick", "420"]),
     "tour-a-wrong": ("demo", "PS1", ["--tour", "a", "3000", "--tour-wrong", "b", "420"]),
     "tour-b-wrong": ("demo", "PS1", ["--tour", "b", "3000", "--tour-wrong", "a", "420"]),
-    "tour-x-wrong": ("demo", "PS1", ["--tour", "x", "3000", "--tour-wrong", "the right stick", "420"]),
+    "tour-x-wrong": ("demo", "PS1", ["--tour", "x", "3000", "--tour-wrong", "Down on the right stick", "420"]),
+    # The right stick's other two ways, in steps whose "Try" is long (VOL+ or
+    # VOL-) and on the lock's dark stage (MENU+L2): each way's answer drawn
+    "tour-vol-wrong-stick": ("demo", "PS1", ["--tour", "vol", "3000", "--tour-wrong", "Right on the right stick", "420"]),
+    "tour-lock-wrong-stick": ("demo", "PS1", ["--tour", "lock", "3000", "--tour-wrong", "Up on the right stick", "420"]),
     "tour-y-wrong": ("demo", "PS1", ["--tour", "y", "3000", "--tour-wrong", "a", "420"]),
     "tour-menu-wrong": ("demo", "PS1", ["--tour", "menu", "3000", "--tour-wrong", "a", "420"]),
     "tour-select-wrong": ("demo", "PS1", ["--tour", "select", "3000", "--tour-wrong", "l2", "420"]),
@@ -842,16 +848,24 @@ def drop_parents(card):
 
 
 def set_files(card, files, on):
-    """A shot's files (SHOT_FILES) on the card, empty, or off it; a .png
-    under Borders/ a real picture (border_png)"""
+    """A shot's files (SHOT_FILES) on the card, empty, or off it.
+    Each entry is a path, or (path, text) to write that text; a .png
+    under Borders/ a real picture (border_png)."""
     for f in files or []:
-        path = card / f
+        if isinstance(f, (tuple, list)):
+            name, text = f[0], f[1]
+            path = card / name
+        else:
+            name, text = f, None
+            path = card / f
         if on:
             make_parent(card, path)
-            if f.startswith("Borders/") and f.endswith(".png"):
+            if isinstance(name, str) and name.startswith("Borders/") and name.endswith(".png"):
                 border_png(path)
-                continue
-            path.touch()
+            elif text is None:
+                path.touch()
+            else:
+                path.write_text(text)
         elif path.exists():
             path.unlink()
     if not on:
@@ -917,6 +931,20 @@ SHOT_SETTINGS["screen-colors-look-custom"] = dict(SHOT_SETTINGS["screen-colors-c
 # Smooth, the default, is drawn in every GBA system menu shot
 EXTRA.setdefault("system-menu-timing-exact", ("demo", "GBA", ["--screen", "games", "--menu", "Timing"]))
 SHOT_SETTINGS["system-menu-timing-exact"] = {"pace.GBA": "exact"}
+# Core Settings (DESIGN.md 11.65): the page with a cache of OPTION lines, and
+# empty when the core has never been launched (No options.). The palette is
+# on a value the core gives words for (labels=), which the row shows.
+_COREOPTS_CACHE = (
+    "userdata/coreopt-defs/fceumm.txt",
+    "OPTION\tkey=fceumm_palette\tvalue=asqrealc\tdefault=default\t"
+    "values=default|asqrealc|nintendo-vc\tdesc=Color Palette\t"
+    "labels=Default|AspiringSquire's Real|Nintendo Virtual Console\n"
+    "OPTION\tkey=fceumm_nospritelimit\tvalue=disabled\tdefault=disabled\t"
+    "values=disabled|enabled\tdesc=No Sprite Limit\n"
+)
+EXTRA.setdefault("coreopts-page", ("demo", "NES", ["--screen", "games", "--coreopts-page", "0"]))
+SHOT_FILES["coreopts-page"] = [_COREOPTS_CACHE]
+EXTRA.setdefault("coreopts-page-empty", ("demo", "PS1", ["--screen", "games", "--coreopts-page", "0"]))
 
 # The in-game menu's Controls tab (src/ctltab.c), beside the handheld: its
 # end (Reset Buttons, Hotkeys), a button's choices, the system over a game
@@ -1703,7 +1731,8 @@ EXTRA.setdefault("gamemenu-player2", ("demo", "NES", ["--screen", "games", "--ga
 # adapter in
 for _kind in ("tiles", "starting", "waiting", "looking", "found", "joining", "linked", "lost",
               "failed", "stopping", "failed-network", "failed-join", "failed-busy", "failed-game",
-              "failed-code", "cable-tiles", "cable-waiting", "cable-joining", "failed-cable"):
+              "failed-code", "cable-tiles", "cable-waiting", "cable-joining", "failed-cable",
+              "cable-tiles-host", "failed-cable-join"):
     EXTRA.setdefault("link-" + _kind, ("demo", "GB", ["--screen", "games", "--link", _kind]))
 # ...and the joiner's keyboard asking for the code the host shows
 EXTRA.setdefault("keyboard-link", ("demo", "PS1", ["--keyboard", "0", "48", "--kb-link"]))
@@ -1842,7 +1871,7 @@ PORT_FOCUS["port-plain-0-hold"] = "Plain.sh"
 def pico8_card(card):
     R.card_dirs(card)
     (card / "ZyperOS/pico8").mkdir()
-    shutil.copy(ROOT / "sd/pixel2/PICO-8.sh", card / "ZyperOS/pico8/PICO-8.sh")
+    shutil.copy(ROOT / "sd/zyperos/PICO-8.sh", card / "ZyperOS/pico8/PICO-8.sh")
     for art in ("cover-light.png", "cover-dark.png", "icon.png"):
         shutil.copy(ROOT / "res/pico8" / art, card / "ZyperOS/pico8" / art)
     # fake08, the shelf's other core, as the payload has it (a stand-in file)

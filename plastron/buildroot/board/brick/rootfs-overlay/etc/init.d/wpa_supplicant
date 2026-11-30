@@ -1,5 +1,6 @@
 #!/bin/sh
-# Wi-Fi on and off, as ZyperOS asks (src/wifi.c: start, stop). On: the XR829's
+# Wi-Fi on and off, as ZyperOS asks (src/wifi.c: start, stop; src/hotspot.c:
+# radio, the chip on with no supplicant). On: the XR829's
 # modules, whose loading powers the chip and uploads its firmware, then wlan0
 # and wpa_supplicant, its control socket in /var/run/wpa_supplicant and its
 # saved networks on the card, so they outlive system updates. Off: the
@@ -31,7 +32,10 @@ wifi_mac() {
 	printf '%02x%s\n' $first "$(echo $hash | cut -c3-12 | sed 's/../:&/g')"
 }
 
-start() {
+# The chip on and wlan0 up, with no supplicant: ZyperOS's hotspot
+# (src/hotspot.c, plat_wifi_radio), whose hostapd makes wlan0 an access
+# point. stop takes it down again.
+radio() {
 	for m in cfg80211 xr829_mac xr829_core xr829_wlan; do
 		arg=
 		[ $m = xr829_core ] && mac=$(wifi_mac) && arg="macaddr=$mac"
@@ -41,7 +45,11 @@ start() {
 		[ -d /sys/class/net/wlan0 ] && break
 		sleep 0.1
 	done
-	ifconfig wlan0 up || return 1
+	ifconfig wlan0 up
+}
+
+start() {
+	radio || return 1
 	mkdir -p "${CONF%/*}"
 	[ -f "$CONF" ] ||
 		printf 'ctrl_interface=/var/run/wpa_supplicant\nupdate_config=1\n' > "$CONF"
@@ -68,7 +76,8 @@ stop() {
 
 case "$1" in
 	start) start ;;
+	radio) radio ;;
 	stop) stop ;;
 	restart) stop; start ;;
-	*) echo "usage: $0 start|stop|restart" >&2; exit 1 ;;
+	*) echo "usage: $0 start|radio|stop|restart" >&2; exit 1 ;;
 esac
