@@ -154,9 +154,10 @@ void diatom_port_present(const void *src, int w, int h, size_t pitch,
  * planes change with a layout, not with a frame. `src` rects lie inside the
  * frame; `dst` rects may reach past the surface and are clipped like `dst`.
  *
- * Copied, not borrowed. A port that draws only one rect (the Brick, which
- * has no DS here) draws the largest plane and is correct enough to be
- * honest about: one screen, never a garbled two. */
+ * Copied, not borrowed. A port's GPU path draws every plane. A path that
+ * draws only one rect (the Brick's CPU blit, used for planes only when its
+ * GPU path cannot start) draws the largest plane: one screen, never a
+ * garbled two. */
 typedef struct { diatom_rect src, dst; } diatom_plane;
 #define DIATOM_PLANES_MAX 2
 void diatom_port_planes(const diatom_plane *planes, int n);

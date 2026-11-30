@@ -2282,11 +2282,13 @@ static bool gl_ensure(void)
 	return true;
 }
 
-/* The frame wanted from the GPU: an old screen drawn by a shader, or every
- * frame when told to */
+/* The frame wanted from the GPU: an old screen drawn by a shader, a DS
+ * frame's two screens (planes: the GPU draws each as its own quad, the CPU
+ * blit only one), or every frame when told to */
 static bool gl_wanted(diatom_filter filter)
 {
-	return (g_gl_all || (filter != DIATOM_FILTER_NEAREST && filter != DIATOM_FILTER_SHARP)) &&
+	return (g_gl_all || g_nplanes > 0 ||
+	        (filter != DIATOM_FILTER_NEAREST && filter != DIATOM_FILTER_SHARP)) &&
 	       gl_ensure();
 }
 
@@ -2514,10 +2516,10 @@ static void cpu_present(const void *src, int w, int h, size_t pitch,
 	bool rect_changed;
 	int page;
 
-	/* Planes (a DS frame's two screens): this port's blit is one source rect
-	 * into one destination through prebuilt maps, so it draws the largest
-	 * plane and nothing else - one screen, never two garbled into one. The
-	 * Brick has no DS on ZyperOS; this only keeps the seam honest. */
+	/* Planes (a DS frame's two screens) go to the GPU (gl_wanted). Only
+	 * with no GPU path do they get here: this blit is one source rect into
+	 * one destination through prebuilt maps, so it draws the largest plane
+	 * and nothing else - one screen, never two garbled into one. */
 	if (src && g_nplanes > 0) {
 		const diatom_plane *p = &g_planes[0];
 		size_t bpp = fmt == DIATOM_PIX_RGB565 ? 2 : 4;
