@@ -506,10 +506,22 @@
 	};
 };
 
+/*
+ * TEST BUILD ONLY (1.1.1-memtest.2), not for main: the DMC off, as ROCKNIX
+ * leaves it on this board (its rk3326s-gkd-pixel2.dts has no &dmc, and its
+ * rk3326.dtsi has the node disabled). No devfreq for the DDR, no SIP calls
+ * and no page shared with BL31 from the kernel: the DDR stays at the rate
+ * U-Boot's FSP_INIT leaves it at (1056 MHz, LPDDR4) for the whole session,
+ * and the launcher's and Diatom's DDR ceilings have no file to write. One
+ * Pixel 2 panics with the same IPI descriptor overwritten at one address
+ * (chip pointer at 1, irq/59-panfrost) on 1.1.1-memtest.1 too, with the DDR
+ * held at 328 MHz: if this build stops it, the kernel's DMC path is the
+ * suspect. make check-px2-dmc-boot fails on this tree by design.
+ */
 &dmc {
 	center-supply = <&vdd_logic>;
 	operating-points-v2 = <&px30s_dmc_opp_table>;
-	status = "okay";
+	status = "disabled";
 };
 
 &cpu0 {
