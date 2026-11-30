@@ -47,6 +47,10 @@ grep "^BUILT=" "$DATAPART"
 # etc/default/crashlog; inittab runs it after the card's mount)
 install -D -m 0755 "$BR2_EXTERNAL_PX2_PATH/board/px2/rootfs-overlay/usr/sbin/crashlog" "$TARGET_DIR/usr/sbin/crashlog"
 
+# wlan0's DHCP client and its one owner, wpa_cli's action script, the Pixel
+# 2's script itself as well (init.d/wpa_supplicant starts and stops it)
+install -D -m 0755 "$BR2_EXTERNAL_PX2_PATH/board/px2/rootfs-overlay/usr/lib/zyperos/wifi-dhcp" "$TARGET_DIR/usr/lib/zyperos/wifi-dhcp"
+
 # Finder leaves .DS_Store files in the overlay folders on a Mac
 find "$TARGET_DIR" -name .DS_Store -delete
 

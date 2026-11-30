@@ -2044,12 +2044,12 @@ bool plat_usb_power_mode(bool automatic)
  * its driver, renamed PHONELINK_IF while still down (the kernel gave it
  * "usb0" when that was free, and USB File Transfer's gadget needs that
  * name), brought up, and a lease asked of the phone's DHCP server once, as
- * Wi-Fi's is (wifi.c): udhcpc stays and renews, its script sets the address
- * and a default route through the phone (whose internet the handheld then
- * has: the clock syncs, as on Wi-Fi). When the interface goes (the cable
- * out, tethering off), the client goes too. All that only with `act` (the
- * plug answered Phone); otherwise it is only looked at. A few small reads;
- * asked twice a second at most. */
+ * Wi-Fi's is (plastron's wifi-dhcp): udhcpc stays and renews, its script
+ * sets the address and a default route through the phone (whose internet the
+ * handheld then has: the clock syncs, as on Wi-Fi). When the interface goes
+ * (the cable out, tethering off), the client goes too. All that only with
+ * `act` (the plug answered Phone); otherwise it is only looked at. A few
+ * small reads; asked twice a second at most. */
 #define PHONE_DHCP_PID "/var/run/udhcpc." PHONELINK_IF ".pid"
 
 static pid_t phone_dhcp_running(void)

@@ -248,30 +248,14 @@ boot_env
 # Wi-Fi on, when it was left on: at boot on a handheld with a radio of its
 # own, and on one whose Wi-Fi is a USB adapter when the adapter is in
 # (device_radios, device.sh's). The supplicant rejoins a saved network by
-# itself, but nothing asks for an address: so once it has joined, the DHCP
-# client, started exactly as src/wifi.c starts it (the same PID file, no -q,
-# so it stays and renews the lease), and ZyperOS finds it running rather than
-# starting a second. /etc/init.d/wpa_supplicant stops it with Wi-Fi.
-WPA_SOCK=/var/run/wpa_supplicant
-DHCP_PID=/var/run/udhcpc.wlan0.pid
+# itself, and the address comes with the join: the system starts wlan0's one
+# DHCP client beside the supplicant (plastron's /usr/lib/zyperos/wifi-dhcp,
+# run by wpa_cli on each join and drop). Nothing here starts one: this and
+# the launcher each did as they saw a join, and at a Smart Pro's start
+# (2026-11-30) both saw the same one and wlan0 had two clients.
 wifi_on() {
-	/etc/init.d/wpa_supplicant start > /dev/null 2>&1 || {
+	/etc/init.d/wpa_supplicant start > /dev/null 2>&1 ||
 		echo "wifi: $WIFI_DOWN" >> "$LOG"
-		return 1
-	}
-	i=0
-	while [ $i -lt 25 ]; do
-		if wpa_cli -p $WPA_SOCK -i wlan0 status 2> /dev/null |
-		   grep -q '^wpa_state=COMPLETED'; then
-			p=$(cat $DHCP_PID 2> /dev/null)
-			[ -n "$p" ] && [ -d "/proc/$p" ] && return 0
-			udhcpc -i wlan0 -S -t 5 -T 7 -b -p $DHCP_PID > /dev/null 2>&1
-			return 0
-		fi
-		sleep 1
-		i=$((i + 1))
-	done
-	echo "wifi: no saved network joined after ${i}s" >> "$LOG"
 }
 
 # Running already? By the pid file and /proc, rather than pidof's walk of
