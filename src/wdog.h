@@ -24,8 +24,10 @@
  * a frozen screen does not stay lit on a battery. At WDOG_REBOOT_MS it syncs
  * what it can (sysrq s) and restarts the handheld (sysrq b), and plastron's
  * crashlog reports it at the next start with those lines, which pstore's
- * console kept. A loop that comes back before then turns the screen on
- * again and is said.
+ * console kept. That needs CONFIG_MAGIC_SYSRQ in the device's kernel, for
+ * /proc/sysrq-trigger (tools/sysrq-check.sh holds every device's there); a
+ * kernel without it gets a line that says there was no restart. A loop that
+ * comes back before then turns the screen on again and is said.
  *
  * Some of the loop's own work is long and legitimately does not come round:
  * Bluetooth's power and pairing, Wi-Fi's joins, the hotspot's start and stop,

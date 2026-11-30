@@ -134,13 +134,24 @@ static void say(const char *line)
 	hand(HAND_LINE, line);
 }
 
-static void sysrq(char what)
+/* One key to the kernel's SysRq. A kernel without CONFIG_MAGIC_SYSRQ has no
+ * trigger file, and then there is no restart: said in the log, never silent
+ * (a Smart Pro's said "a restart" and ran on, 2026-11-30). True when the
+ * kernel took the key. */
+static bool sysrq(char what)
 {
-	int fd = open(g_cfg.sysrq, O_WRONLY | O_APPEND | O_CLOEXEC);
+	int fd = open(g_cfg.sysrq, O_WRONLY | O_APPEND | O_CLOEXEC), e;
+	char line[300];
 
-	if (fd < 0) return;
-	if (write(fd, &what, 1) < 0) { /* nothing more to try */ }
-	close(fd);
+	if (fd >= 0 && write(fd, &what, 1) == 1) {
+		close(fd);
+		return true;
+	}
+	e = errno;
+	if (fd >= 0) close(fd);
+	snprintf(line, sizeof line, "watchdog: no restart: sysrq %c to %s: %s", what, g_cfg.sysrq, strerror(e));
+	say(line);
+	return false;
 }
 
 /* ---- the watchdog ---------------------------------------------------- */
@@ -195,8 +206,7 @@ static void *wdog_run(void *arg)
 			         (now - fed) / 1000);
 			say(line);
 			atomic_fetch_add(&g_reboots, 1);
-			sysrq('s');
-			nap_ms(g_cfg.sync_ms);
+			if (sysrq('s')) nap_ms(g_cfg.sync_ms);
 			sysrq('b');
 			break;              /* a check's restart is a file; a handheld's is the end */
 		}

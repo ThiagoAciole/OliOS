@@ -522,6 +522,22 @@ static void check_wdog(void)
 	CHECK(!strcmp(slurp(sysrq), "sb"), "the restart's sysrq: \"%s\", not \"sb\"", slurp(sysrq));
 	CHECK(kmsg_has("watchdog: the loop has not come round for 0 s: an emergency sync, and a restart") ||
 	      kmsg_has(": an emergency sync, and a restart"), "the restart not in the kernel's log");
+	CHECK(!kmsg_has("watchdog: no restart"), "a restart the kernel took said as none");
+	wdog_stop();
+
+	/* A kernel with no SysRq (no CONFIG_MAGIC_SYSRQ: no trigger file, the
+	 * Brick's and the Smart Pro's before 2026-11-30): no restart, and the
+	 * log says so, never a restart said and nothing done */
+	printf("  wdog: a kernel with no sysrq-trigger, its missing restart said\n");
+	snprintf(sysrq, sizeof sysrq, "%s/no-sysrq/sysrq-trigger", g_dir);
+	c.sysrq = sysrq;
+	CHECK(wdog_start(&c, fake_backlight), "the watchdog did not start again");
+	nap(1300);
+	s = wdog_done();
+	CHECK(s.reboots == 2, "a loop stuck past the restart time not restarted (%u)", s.reboots);
+	CHECK(kmsg_has("watchdog: no restart: sysrq s to ") && kmsg_has("watchdog: no restart: sysrq b to "),
+	      "a restart with no sysrq-trigger not said");
+	CHECK(kmsg_has("no-sysrq/sysrq-trigger: No such file or directory"), "the missing file not named");
 	wdog_stop();
 }
 
