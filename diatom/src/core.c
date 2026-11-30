@@ -689,6 +689,18 @@ bool diatom_core_start(diatom_core *c, const char *rom_path)
  * https://github.com/libretro/blueMSX-libretro/pull/213
  * Once merged, this core will not need to unload between games.
  *
+ * And flycast2021 (Flycast). Put down with retro_deinit and initialized
+ * again, its second game still started on the first game's render state:
+ * the frame it had dequeued, its render queue and the events between its
+ * two threads are statics that neither retro_deinit nor retro_init resets.
+ * The second start of Ikaruga in a resident Diatom never finished its warmup,
+ * two threads at 100% (a Pixel 2, rc.6, 2026-11-30); in a test frontend that
+ * calls the core as Diatom does, every second game took 1.2 s to warm up
+ * instead of 0.3 s, and one in ten spun in ta_parse_vdrc on a frame from the
+ * game before, the frame thread at 100% inside retro_run. Unloaded, every
+ * game warms up as the first one does, six in a row, as under RetroArch,
+ * which unloads a core between games.
+ *
  * By name, because nothing a core declares says so.
  *
  * And every core ZyperOS did not ship, which is the case nobody can name
@@ -712,7 +724,8 @@ static bool one_game_per_load(diatom_core *c)
 	                           !strcmp(si.library_name, "ParaLLEl N64") ||
 	                           !strcmp(si.library_name, "Mupen64Plus-Next") ||
 	                           !strcmp(si.library_name, "PrBoom") ||
-	                           !strcmp(si.library_name, "blueMSX"));
+	                           !strcmp(si.library_name, "blueMSX") ||
+	                           !strcmp(si.library_name, "Flycast"));
 }
 
 /* Stops the GAME, not the core. The core stays initialized and stays mapped -
@@ -733,7 +746,8 @@ void diatom_core_stop(diatom_core *c)
 		 * games: flycast2021 starts its emulation thread on the first
 		 * retro_run after retro_init and never again, so its second game in
 		 * a resident Diatom ran no emulation at all (2026-11-04). Its
-		 * retro_init takes 0.1 ms. */
+		 * retro_init takes 0.1 ms. flycast2021 is now unloaded as well
+		 * (one_game_per_load): retro_init did not reset its render state. */
 		if (gpu && c->initialized) {
 			c->deinit();
 			c->initialized = false;
