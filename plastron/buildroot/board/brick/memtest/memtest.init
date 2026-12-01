@@ -1,0 +1,209 @@
+#!/bin/sh
+# The Brick memory test card's step (board/brick/memtest), a diagnostic,
+# never in a release: two TrimUI Smart Pro units failed memtester on the Smart
+# Pro memory test card (single-bit flips, more as each unit warmed), and the
+# suspect is our open SPL, which writes fixed DRAM DX delays measured on one
+# unit where stock boot0 trains them on each. The Brick (A133P, LPDDR3 at
+# 672 MHz) boots the same SPL with its own fixed values (u-boot patch 0004:
+# TPR11 0x18160b0e, TPR12 0x0f10100f). This finds out if a Brick shows the
+# same; it measures and fixes nothing: the DRAM's settings are the card's own.
+#
+# From inittab, after /etc/init.d/brick (the boot partition at /boot, the
+# watchdog fed) and before /etc/init.d/datapart and the first start's copy,
+# while the splash plays. Two checks, one after the other:
+#
+#   1. The card read twice: the root's squashfs (bytes_used bytes from the
+#      slot's partition, zyperos.root=) through the card's DMA into RAM, the
+#      page cache dropped before each read, each read's sha256. Two reads
+#      that differ are data that changed between the card and the CPU.
+#   2. memtester (Buildroot's package) on MEMTEST_SIZE of locked RAM, one
+#      pass at a time, as many as end by MEMTEST_END_S since the kernel
+#      started (MEMTEST_PASSES at most): a pass starts only while the one
+#      before says it ends by then. The Smart Pros' errors came in passes 2
+#      and 3, as they warmed, so it runs as long as a tester can wait on the
+#      splash. The tests that take a pass past a minute are left out
+#      (MEMTESTER_TEST_MASK: no Block Sequential, Bit Spread, Bit Flip,
+#      Walking Ones and Zeroes), the Smart Pro card's same 13.
+#
+# Nothing on the Brick stops a start that takes this long: the splash stays
+# up to 30 minutes (splash-fb.c's give_up), the watchdog daemon that
+# /etc/init.d/brick starts feeds it on its own, and M1 is a step the slow
+# start's lines don't know (slowline.h's slow_stage_line), so they say
+# nothing over it and the splash's line (/tmp/splash-say) stays on screen.
+#
+# What it found: /boot/zy-memtest.txt, written at the start and after each
+# step (a start that stops in the middle leaves how far it got), with the
+# failing offsets and values memtester printed and the thermal zones'
+# temperatures at each pass; memtester's own output in
+# /boot/zy-memtest-raw.txt; the kernel's whole log (log_buf_len=2M, in
+# boot-slot.cmd) in /boot/zy-memtest-dmesg.txt; each line in the kernel's log
+# ("memtest: "); and how far it is on the splash's line.
+case ${1:-} in
+start) ;;
+*) exit 0 ;;
+esac
+
+MEMTEST_SIZE=256M
+MEMTEST_PASSES=8
+MEMTEST_END_S=240
+# memtester 4.7.1's tests[] bits: 0-8 Random Value to Solid Bits, 10
+# Checkerboard, 15 8-bit Writes, 16 16-bit Writes (Stuck Address always runs)
+MEMTEST_MASK=0x185ff
+OUT=/boot/zy-memtest.txt
+RAW=/boot/zy-memtest-raw.txt
+DMESG=/boot/zy-memtest-dmesg.txt
+T=/tmp/memtest
+mkdir -p $T
+
+up() { cut -d' ' -f1 /proc/uptime; }
+mark() { echo "$(up) $1" >> /tmp/boot-times; }
+log() { echo "memtest: $*" > /dev/kmsg; echo "$*" >> $T/report; }
+say() { echo "$*" > /tmp/splash-say; }
+# Each thermal zone's name and temperature in degrees C, on one line
+temps() {
+	for z in /sys/class/thermal/thermal_zone*; do
+		[ -r "$z/temp" ] || continue
+		printf '%s %s C, ' "$(cat "$z/type" 2>/dev/null)" "$(awk '{ printf "%.1f", $1 / 1000 }' "$z/temp" 2>/dev/null)"
+	done | sed 's/, $//'
+}
+
+# The report onto the boot partition, which the system mounted read-only:
+# read-write for the copy, read-only again, as System Update does; the
+# kernel's log with it, so a start that stops has the log up to there
+publish() {
+	if mount -o remount,rw /boot; then
+		cp $T/report $OUT && { [ ! -f $T/raw ] || cp $T/raw $RAW; } && dmesg > $DMESG
+		rc=$?
+		sync
+		mount -o remount,ro /boot
+	else
+		rc=1
+	fi
+	[ $rc = 0 ] || echo "memtest: could not write $OUT" > /dev/kmsg
+}
+
+echo M1 > /tmp/splash-stage
+echo "zyboot: stage=M1" > /dev/kmsg
+mark "memtest start"
+: > $T/report
+log "ZyperOS $(cat /usr/share/zyperos/card/ZyperOS/VERSION 2>/dev/null) memory test card"
+log "started at $(up) s since the kernel started, clock $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+log "kernel: $(cat /proc/cmdline)"
+log "RAM: $(sed -n 's/^MemTotal: *//p' /proc/meminfo) total, $(sed -n 's/^MemAvailable: *//p' /proc/meminfo) available"
+log "temperatures: $(temps)"
+log "result: RUNNING (a file that still says RUNNING is a start that stopped here)"
+publish
+
+# --- 1. The card read twice ---------------------------------------------------
+
+say "Memory test: reading the card"
+root=$(sed -n 's/.*zyperos\.root=\([^ ]*\).*/\1/p' /proc/cmdline)
+reads=SKIPPED
+if [ -b "$root" ]; then
+	# The superblock's bytes_used, its low 32 bits (a root is under 4 GB)
+	used=$(od -An -tu4 -j40 -N4 "$root" | tr -d ' ')
+	log "card: $root, squashfs bytes_used $used"
+fi
+if [ -b "$root" ] && [ "${used:-0}" -gt 0 ]; then
+	# From the card each time, not the page cache
+	read_root() {
+		sync
+		echo 3 > /proc/sys/vm/drop_caches
+		t0=$(up)
+		sum=$(head -c "$used" "$root" | sha256sum | cut -d' ' -f1)
+		log "card read $1: sha256 $sum ($t0 s to $(up) s)"
+	}
+	read_root 1
+	sum1=$sum
+	read_root 2
+	if [ "$sum1" = "$sum" ]; then reads=SAME; else reads=DIFFERENT; fi
+else
+	log "card: no root to read ($root, bytes_used ${used:-none})"
+fi
+log "card reads: $reads"
+publish
+
+# --- 2. memtester ---------------------------------------------------------------
+
+fail=0
+error=0
+passes=0
+last=0
+: > $T/raw
+while [ $passes -lt $MEMTEST_PASSES ]; do
+	now=$(up)
+	if [ $passes -gt 0 ] && [ "$(echo "$now $last $MEMTEST_END_S" | awk '{ print ($1 + $2 > $3) }')" = 1 ]; then
+		log "no pass $((passes + 1)): it would end after ${MEMTEST_END_S} s (now $now s, a pass takes $last s)"
+		break
+	fi
+	passes=$((passes + 1))
+	say "Memory test: pass $passes, about 4 min in all"
+	log "pass $passes: memtester $MEMTEST_SIZE 1, MEMTESTER_TEST_MASK=$MEMTEST_MASK, from $now s, $(temps)"
+	# Its failures (stderr) through awk, the first 200 kept and all counted;
+	# its progress (stdout), which backspaces over itself, to a file; its exit
+	# status (0 ok, 1 could not start, 2 an address line, 4 another test) too
+	{
+		MEMTESTER_TEST_MASK=$MEMTEST_MASK memtester $MEMTEST_SIZE 1 2>&1 > $T/out
+		echo $? > $T/rc
+	} | awk 'NR <= 200 { print } END { print NR " lines on stderr" }' > $T/err
+	rc=$(cat $T/rc)
+	end=$(up)
+	log "pass $passes: ended at $end s, $(temps)"
+	last=$(echo "$now $end" | awk '{ printf "%d", $2 - $1 + 1 }')
+	{ echo "== pass $passes"; tr -d '\b' < $T/out; } >> $T/raw
+	# One line a test: a failed test prints no "ok" and no line end, so the
+	# next test's name follows on its line
+	tr -d '\b' < $T/out | awk -v T='  (Stuck Address|Random Value|Compare [A-Z]+|Sequential Increment|Solid Bits|Block Sequential|Checkerboard|Bit Spread|Bit Flip|Walking Ones|Walking Zeroes|8-bit Writes|16-bit Writes) *: ' '{
+		line = $0
+		gsub(T, "\n&", line)
+		n = split(line, part, "\n")
+		for (i = 1; i <= n; i++) {
+			p = part[i]
+			if (p ~ /^(memtester version|want|got|using testmask|Done)/) print "  " p
+			else if (p ~ "^" T) {
+				name = p; sub(/^ +/, "", name); sub(/ *: .*/, "", name)
+				printf "  %-22s %s\n", name, (p ~ /ok *$/ ? "ok" : "FAILED")
+			}
+		}
+	}' > $T/tests
+	cat $T/tests >> $T/report
+	errs=$(tail -n 1 $T/err | cut -d' ' -f1)
+	if [ "$rc" = 1 ]; then
+		error=1
+		log "pass $passes: memtester could not start (exit 1): $(head -n 3 $T/err | tr '\n' ' ')"
+		publish
+		break
+	elif [ "$rc" != 0 ] || [ "$errs" != 0 ] || grep -q FAILED $T/tests || ! grep -q '^  Done' $T/tests; then
+		fail=1
+		log "pass $passes: FAILED in $last s (exit $rc)"
+		sed '$d' $T/err | sed 's/^/  /' >> $T/report
+		tail -n 1 $T/err | sed 's/^/  /' >> $T/report
+		sed '$d' $T/err | head -n 20 | while read -r l; do echo "memtest: $l" > /dev/kmsg; done
+	else
+		log "pass $passes: ok in $last s"
+	fi
+	publish
+done
+
+# --- The end ----------------------------------------------------------------------
+
+if [ $fail = 1 ]; then
+	result=FAIL
+elif [ $error = 1 ]; then
+	result="ERROR (memtester could not start)"
+elif [ "$reads" = DIFFERENT ]; then
+	result="FAIL (memtester passed, the card reads differ)"
+else
+	result=PASS
+fi
+sed -i 's/^result: RUNNING.*/result: see the end/' $T/report
+log "memtester: $passes pass(es) of $MEMTEST_SIZE, $([ $fail = 0 ] && [ $error = 0 ] && echo all ok || echo not all ok)"
+log "result: $result, at $(up) s, clock $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+publish
+mark "memtest end: $result"
+case $result in
+PASS) say "Memory test: passed, $passes passes, card reads the same" ;;
+ERROR*) say "Memory test: could not run. Send zy-memtest.txt" ;;
+*) say "Memory test: FAILED. Send zy-memtest.txt" ;;
+esac
+exit 0

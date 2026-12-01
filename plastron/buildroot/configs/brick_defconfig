@@ -145,7 +145,10 @@ BR2_PACKAGE_HOST_UBOOT_TOOLS=y
 BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_PX2_PATH)/board/brick/post-image.sh"
 # The card image (board/brick/genimage.cfg), and ZyperOS's version written into
 # the startup script, which copies ZyperOS onto the card
-BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_PX2_PATH)/board/brick/post-build.sh"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_PX2_PATH)/board/brick/post-build.sh $(BR2_EXTERNAL_PX2_PATH)/board/brick/memtest/post-build.sh"
+# The memory test card (board/brick/memtest, not for main): memtester, run
+# by its step between /etc/init.d/brick and /etc/init.d/datapart
+BR2_PACKAGE_MEMTESTER=y
 BR2_PACKAGE_HOST_DOSFSTOOLS=y
 # mkfs.ext4 on the build host, for the card image's empty state partition
 # (board/brick/post-image.sh)
