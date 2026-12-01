@@ -81,6 +81,34 @@ device_log() {
 		dmesg 2> /dev/null | grep -iE 'jackswitch' | sed 's/^/kernel: /'
 	} >> "$LOG" 2>&1 &
 	device_usb_follow >> "$LOG" 2>&1 &
+	device_jack_follow >> "$LOG" 2>&1 &
+}
+
+# The headphone jack's line as the kernel has it, for the first ten minutes:
+# its GPIO (gpio2 PC6, named by simple-card's label) with its level and flags
+# from debugfs, its pin's pull from pinctrl (pin 86, gpio2-22), and simple-card's interrupt count
+# ("Headphone detection" in /proc/interrupts), each time one changes. test.8
+# never saw the switch say "in", even booted with headphones in, and its log
+# could not say whether the line moved, which way it reads, or whether its
+# interrupt ever came. A plug in and out in those minutes answers all three.
+device_jack_follow() {
+	grep -q ' /sys/kernel/debug ' /proc/mounts || mount -t debugfs debugfs /sys/kernel/debug 2> /dev/null
+	pin=$(grep -h '(gpio2-22)' /sys/kernel/debug/pinctrl/*/pinconf-pins 2> /dev/null | head -n 1)
+	[ -n "$pin" ] || pin="none in the pinctrl debugfs"
+	echo "r36s: jack pin: $pin"
+	last=
+	n=0
+	while [ $n -lt 600 ]; do
+		line=$(grep -h -i -E 'headphone|hp-det' /sys/kernel/debug/gpio 2> /dev/null | tr -s ' ')
+		irq=$(grep 'Headphone detection' /proc/interrupts 2> /dev/null | tr -s ' ')
+		now="gpio [${line:-none}] irq [${irq:-none}]"
+		if [ "$now" != "$last" ]; then
+			echo "r36s: jack at $(cut -d' ' -f1 /proc/uptime) s: $now"
+			last=$now
+		fi
+		n=$((n + 1))
+		sleep 1
+	done
 }
 
 # The kernel's lines about the USB port, from the start and as they come, for

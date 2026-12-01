@@ -1618,10 +1618,21 @@ void plat_display_plain(void)
 }
 
 /* The windows differ by jack, so the level is re-applied when a plug goes in
- * or out, as on the Brick. */
+ * or out, as on the Brick. Each change of the kernel's switch is said in the
+ * log, the first reading too: the headphones mark, the volume's window and
+ * Audio Output all follow this one switch, and nothing else said what it
+ * read (the R36S's test.8 showed no mark with headphones in, and its log
+ * could not tell whether the switch ever moved). */
 void plat_audio_jack_poll(void)
 {
-	if (!aout_should_reapply(jack_was, jack_present() != 0, cur_vol >= 0)) return;
+	static int said = -1;
+	int hp = jack_present();
+
+	if (jack_fd >= 0 && hp != said) {
+		fprintf(stderr, "audio: headphone jack %s (the kernel's switch)\n", hp ? "in" : "out");
+		said = hp;
+	}
+	if (!aout_should_reapply(jack_was, hp != 0, cur_vol >= 0)) return;
 	/* A plug in or out closes the volume boost: the new output starts at
 	 * the top without it (src/levels.c), the first poll aside */
 	if (jack_was >= 0) levels_output_changed();
