@@ -124,6 +124,37 @@ static void log_to_kernel(const char *text)
 	}
 }
 
+/* The framebuffer's mode and the sunxi display's own account of its layers
+ * (/sys/class/disp/disp/attr/sys: each screen, its output and every layer
+ * that is on), into the kernel's log, `when` before each line. The Smart
+ * Pro's splash drew every frame and its panel showed none, its backlight
+ * lit and then the tutorial (moroboshi69, every build to 2026-12-01), where
+ * U-Boot had lit no boot picture ("no boot_fb0"): whether fb0's layer is on
+ * at all is what this says. Nothing on a kernel without the file. */
+static void disp_said(int fd, const char *when)
+{
+	struct fb_var_screeninfo v;
+	char line[300], text[160];
+	FILE *f;
+	int n = 0;
+
+	if (ioctl(fd, FBIOGET_VSCREENINFO, &v) == 0) {
+		snprintf(line, sizeof line, "splash: disp %s: fb0 %ux%u of %ux%u at %u,%u, %u bpp\n", when,
+		         v.xres, v.yres, v.xres_virtual, v.yres_virtual, v.xoffset, v.yoffset,
+		         v.bits_per_pixel);
+		log_to_kernel(line);
+	}
+	if (!(f = fopen("/sys/class/disp/disp/attr/sys", "r"))) return;
+	while (n < 24 && fgets(text, sizeof text, f)) {
+		text[strcspn(text, "\n")] = '\0';
+		if (!text[0]) continue;
+		snprintf(line, sizeof line, "splash: disp %s: %s\n", when, text);
+		log_to_kernel(line);
+		n++;
+	}
+	fclose(f);
+}
+
 /* The frames file, mapped: header, offset table, then each frame's band */
 static const uint8_t *frames;
 static size_t frames_size;
@@ -564,6 +595,7 @@ int main(int argc, char **argv)
 	memcpy(page, pixels, size);
 	var.xoffset = 0;
 	var.yoffset = yoffset;
+	disp_said(fd, "before");
 	if (ioctl(fd, FBIOPAN_DISPLAY, &var)) {
 		perror("splash: pan");
 		return 1;
@@ -572,6 +604,7 @@ int main(int argc, char **argv)
 	char line[256];
 	snprintf(line, sizeof(line), "splash: first frame at %.3f s\n", first);
 	log_to_kernel(line);
+	disp_said(fd, "after");
 	if (missing) {
 		log_to_kernel("splash: the Brick's closed files are missing; POWER powers it off\n");
 		wait_for_power();
