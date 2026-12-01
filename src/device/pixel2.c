@@ -2460,6 +2460,42 @@ static long ram_switches(void)
 	return n;
 }
 
+/* A test card's question (1.1.1-dac.1; r00zxx on 1.1.1-rc.8, 2026-12-01):
+ * with the DDR held for the sound (below), his DAC still twirls a little,
+ * more while MP4's lock is dark, and #559's lines show the DDR still in every
+ * dark spell (4 switches before and after 241 s; 0 and 0 over 84 s and
+ * 300 s) and the CPU at 600 MHz, switching about every second and a half
+ * under ondemand. So while the launcher's sound plays on a USB DAC the CPU's
+ * floor is held at 1008 MHz, its middle step (ondemand still rises above
+ * it), and goes back with the DDR's hold. Diatom writes only the ceiling
+ * (scaling_max_freq), so a game's profiles are untouched. If the twirl goes,
+ * this becomes an MP4 setting the player turns on, as the battery it costs
+ * is theirs to give. */
+#define CPU_FLOOR_FOR_SOUND "1008000"
+static char cpu_floor_was[16];
+
+static void cpu_floor_for_sound(bool hold)
+{
+	char buf[16];
+	int cur;
+
+	if (hold) {
+		if (!cpu_floor_was[0] && file_head(CPUFREQ "scaling_min_freq", buf, sizeof buf) > 0) {
+			buf[strcspn(buf, "\n")] = '\0';
+			snprintf(cpu_floor_was, sizeof cpu_floor_was, "%s", buf);
+		}
+		write_file(CPUFREQ "scaling_min_freq", CPU_FLOOR_FOR_SOUND);
+	} else if (cpu_floor_was[0]) {
+		write_file(CPUFREQ "scaling_min_freq", cpu_floor_was);
+	}
+	cur = read_int(CPUFREQ "scaling_cur_freq");
+	fprintf(stderr, "clocks: the CPU's floor %s, %s kHz (the CPU at %d MHz, %s CPU switches so far)\n",
+	        hold ? "held while sound plays on the USB DAC" : "back",
+	        hold ? CPU_FLOOR_FOR_SOUND : (cpu_floor_was[0] ? cpu_floor_was : "?"),
+	        cur > 0 ? cur / 1000 : -1,
+	        file_head(CPUFREQ "stats/total_trans", buf, sizeof buf) > 0 ? strtok(buf, "\n") : "?");
+}
+
 /* MP4's music and the menu's on a USB DAC crackled where every game played
  * clean through the same DAC, worse "when I do anything with the console"
  * (Nindzusek on 1.1.0 with three DACs, faintly on headphones too; r00zxx on
@@ -2493,6 +2529,7 @@ void plat_sound_clocks(bool playing)
 	             : "free to slow again, no sound on a USB DAC",
 	        ram_switches());
 	ram_apply();
+	cpu_floor_for_sound(hold);
 }
 
 /* ---- the chip's temperature ---- */
