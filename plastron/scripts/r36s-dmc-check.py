@@ -16,6 +16,12 @@ and its perfmax asks for 528 in every mode. One step, so the DDR switches
 once a boot, 333 to 528 when init's datapart sets performance, and never
 after. vdd_logic's range has the step's voltage. The kernel builds the driver
 and the DFI it reads, and the R36S's fragment does not turn them off.
+
+The R36S's DDR is DDR3 (its setuplog: OS_REG2 0x6281, type 3), and the
+kernel's DFI refused DDR3 since its LPDDR5 commit (v6.18): "unsupported
+memory type 0x3", so the DMC's probe failed with -95 and the DDR stayed at 333
+on test.8 (2026-11-30). 2-rk3326-039 lists DDR3 as Rockchip's 4.4 kernel
+does: no type bit in DDRMON_CTRL, burst length 8.
 """
 import os
 import re
@@ -33,6 +39,7 @@ CONFIG = os.path.join(BOARD, "px2", "linux.config")
 FRAGMENT = os.path.join(BOARD, "r36s", "linux-r36s.fragment")
 DEFCONFIG = os.path.join(PLASTRON, "buildroot", "configs", "r36s_defconfig")
 DATAPART = os.path.join(BOARD, "px2", "rootfs-overlay", "etc", "init.d", "datapart")
+DFI_DDR3 = os.path.join(BOARD, "px2", "patches", "linux", "2-rk3326-039-rockchip-dfi-ddr3.patch")
 
 # The stock R36S card's DMC steps that are on, (Hz, uV): its
 # rk3326-rg351mp-linux.dtb ("R36S for linux based on Rockchip rk3326"),
@@ -128,6 +135,20 @@ with open(DATAPART) as f:
     check("echo performance > /sys/class/devfreq/dmc/governor" in f.read(),
           "datapart sets performance, which moves the DDR to the step")
 check('board/px2/rootfs-overlay"' in read(DEFCONFIG), "the R36S's root has the Pixel 2's datapart")
+
+# The DFI must take DDR3, the R36S's memory type, or the DMC's probe fails
+# (rockchip_dfi_enable: "unsupported memory type 0x3", -EOPNOTSUPP)
+dfi = read(DFI_DDR3)
+ctrl = re.search(r"\+\tcase ROCKCHIP_DDRTYPE_DDR3:\n(?:\+.*\n)*?\+\t\tbreak;", dfi)
+check(ctrl is not None and all("FIELD_PREP_WM16(DDRMON_CTRL_%s, 0)" % b in ctrl.group(0)
+                               for b in ("LPDDR23", "LPDDR4", "DDR4", "LPDDR5")),
+      "2-rk3326-039: the DFI takes DDR3 with no memory type bit, as the 4.4 BSP")
+check(re.search(r"\+\tcase ROCKCHIP_DDRTYPE_DDR3:\n \tcase ROCKCHIP_DDRTYPE_LPDDR2:\n"
+                r" \tcase ROCKCHIP_DDRTYPE_LPDDR3:\n \t\tdfi->burst_len = 8;", dfi) is not None,
+      "2-rk3326-039: DDR3's burst length is 8, as LPDDR2/3's")
+check(sorted(os.listdir(os.path.dirname(DFI_DDR3))).index(os.path.basename(DFI_DDR3))
+      > sorted(os.listdir(os.path.dirname(DFI_DDR3))).index("2-rk3326-036-px30-dmc-devfreq.patch"),
+      "2-rk3326-039 applies after 036, which gives the PX30 the DFI")
 
 config, fragment = read(CONFIG), read(FRAGMENT)
 for opt in ("CONFIG_ARM_PX30_DMC_DEVFREQ", "CONFIG_DEVFREQ_EVENT_ROCKCHIP_DFI",

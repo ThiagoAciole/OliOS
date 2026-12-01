@@ -1,0 +1,51 @@
+From: plastron
+Subject: [PATCH] PM / devfreq: rockchip-dfi: count DDR3 again
+
+The R36S (RK3326) has DDR3. Since commit eddb5ba91b28 ("PM / devfreq:
+rockchip-dfi: add support for LPDDR5", v6.18), rockchip_dfi_enable()
+refuses any memory type it does not list ("unsupported memory type
+0x3", -EOPNOTSUPP), so the PX30 DMC, which enables the DFI in its
+probe, fails with -95 and the DDR stays at the loader's rate.
+
+Before that commit a DDR3 board got no type bit set in DDRMON_CTRL,
+which is also what Rockchip's own kernel does for DDR3
+(rockchip_dfi_start_hardware_counter() in the 4.4 BSP: CLR_DDRMON_CTRL,
+then no LPDDR2_3_EN, LPDDR4_EN or DDR4_EN). Its burst length is 8, the
+same as LPDDR2/3 (the BSP's "LPDDR4 BL = 16, other DDR type BL = 8").
+
+List DDR3 with those values. Other memory types are unchanged.
+---
+ drivers/devfreq/event/rockchip-dfi.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/drivers/devfreq/event/rockchip-dfi.c b/drivers/devfreq/event/rockchip-dfi.c
+--- a/drivers/devfreq/event/rockchip-dfi.c
++++ b/drivers/devfreq/event/rockchip-dfi.c
+@@ -124,6 +124,17 @@
+ 	u32 ddrmon_ver;
+ 
+ 	switch (dfi->ddr_type) {
++	case ROCKCHIP_DDRTYPE_DDR3:
++		/*
++		 * DDR3 has no type bit: the vendor kernel clears them all
++		 * (CLR_DDRMON_CTRL) and sets none, as this driver did before
++		 * LPDDR5 support turned unknown types into an error.
++		 */
++		*ctrl = FIELD_PREP_WM16(DDRMON_CTRL_LPDDR23, 0) |
++			FIELD_PREP_WM16(DDRMON_CTRL_LPDDR4, 0) |
++			FIELD_PREP_WM16(DDRMON_CTRL_DDR4, 0) |
++			FIELD_PREP_WM16(DDRMON_CTRL_LPDDR5, 0);
++		break;
+ 	case ROCKCHIP_DDRTYPE_LPDDR2:
+ 	case ROCKCHIP_DDRTYPE_LPDDR3:
+ 		*ctrl = FIELD_PREP_WM16(DDRMON_CTRL_LPDDR23, 1) |
+@@ -684,6 +695,7 @@
+ 	hrtimer_setup(&dfi->timer, rockchip_dfi_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 
+ 	switch (dfi->ddr_type) {
++	case ROCKCHIP_DDRTYPE_DDR3:
+ 	case ROCKCHIP_DDRTYPE_LPDDR2:
+ 	case ROCKCHIP_DDRTYPE_LPDDR3:
+ 		dfi->burst_len = 8;
+-- 
+2.39.0
