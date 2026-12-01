@@ -37,9 +37,10 @@
 #ifndef RK_STICKS
 #define RK_STICKS 0
 #endif
-/* Whether the headphone jack's switch is read, for the volume's window: not
- * on the R36S (RK_JACK 0), whose line read "plugged" whatever was in the
- * jack (ZyperOS's src/device/r36s.c says more). Its volume then keeps the
+/* Whether the headphone jack's switch is read (SW_HEADPHONE_INSERT on the
+ * codec's input), for the volume's window: the Pixel 2's and the R36S's are,
+ * as the launcher reads them (ZyperOS's src/device/pixel2.c, RK_JACK). 0 is
+ * for a handheld whose line cannot be trusted, which then keeps the
  * speaker's window, as the launcher's does. */
 #ifndef RK_JACK
 #define RK_JACK 1

@@ -48,10 +48,10 @@
 #endif
 /* Whether the headphone jack's switch is read (the codec's
  * SW_HEADPHONE_INSERT): for the volume's window, the status bar's headphones
- * and Audio Output. The R36S's is not (RK_JACK 0): its line read "plugged"
- * whatever was in the jack, so it plays on the speaker's window with no
- * headphones shown, and the system holds its output where both play
- * (plastron's board/r36s/rootfs-overlay/etc/default/jackswitch). */
+ * and Audio Output. The Pixel 2's and the R36S's are (the R36S's line active
+ * low, as its own device tree has it); 0 is for one whose line cannot be
+ * trusted, which then plays on the speaker's window with no headphones
+ * shown. */
 #ifndef RK_JACK
 #define RK_JACK          1
 #endif

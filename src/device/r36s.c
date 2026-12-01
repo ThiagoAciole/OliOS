@@ -9,11 +9,13 @@
  *   the other way round), FN BTN_MODE, L2 and R2 plain keys (it has no
  *   battery lights for them to ask for), the left stick the d-pad, the right
  *   one its own four, their clicks L3 and R3;
- * - no headphone jack read (RK_JACK 0): on board R36S-V12 the device tree's
- *   jack line read "plugged" with nothing in it and with headphones
- *   (Sylver, 2026-11-26), so the volume keeps the speaker's window and the
- *   status bar shows no headphones. Neither ROCKNIX's R36S nor ArkOS nor
- *   dArkOSRE reads the line either;
+ * - its headphone jack read as on the Pixel 2 (pixel2.c's RK_JACK): the
+ *   line active low as the R36S's own device tree has it (plastron's
+ *   rk3326-gameconsole-r36s-zyperos.dts); ROCKNIX's active high read
+ *   "plugged" with nothing in it on board R36S-V12 (Sylver, 2026-11-26). The
+ *   output stays held at HP (plastron's board/r36s etc/default/jackswitch),
+ *   which plays the speaker and the headphones both, so the jack moves the
+ *   volume's window, the status bar's headphones and Audio Output only;
  * - its charger: the DC port, which its stock device tree watches on a GPIO
  *   of its own (the BSP charger's dc_det_gpio, gpio0 PB3, high with a
  *   charger in) and the RK817's plug-in bit does not follow. plastron's tree
@@ -26,7 +28,6 @@
  * yet: the key codes are the device tree's, not measured (evtest on a real
  * one says; docs/devices/r36s.md, "For a tester"). */
 #define RK_ID            "r36s"
-#define RK_JACK          0
 #define RK_DC_ONLINE     "/sys/class/power_supply/dc-charger/online"
 
 #include "pixel2.c"

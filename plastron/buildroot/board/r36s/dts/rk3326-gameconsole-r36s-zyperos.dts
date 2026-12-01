@@ -9,6 +9,7 @@
  * scripts, the boot script's root= and ZyperOS find the system's card as
  * mmcblk0, as on the Pixel 2, so the two are swapped here. The other slot,
  * on sdio, is mmcblk1. (docs/devices/r36s.md, "The card")
+ * And the headphone jack's line as the stock tree has it (below).
  */
 #include "rk3326-gameconsole-r36s.dts"
 
@@ -17,6 +18,24 @@
 		mmc0 = &sdmmc;
 		mmc1 = &sdio;
 	};
+};
+
+/*
+ * The headphone jack's line, gpio2 PC6, active low as the R36S's own firmware
+ * has it: the tree its card boots, rk3326-rg351mp-linux.dtb (its own "Screen
+ * - Switch to Original Screen Timings" script copies that file's .orig back
+ * over it), says simple-audio-card,hp-det-gpio = <&gpio2 22 GPIO_ACTIVE_LOW>
+ * with no pull of its own, and every genuine board's tree in dArkOSen-R36S
+ * says the same. ROCKNIX's tree beside this one (rk3326-gameconsole-r3xs.dtsi)
+ * has it active high, which reads "plugged" with nothing in the jack: what
+ * board R36S-V12 showed (Sylver, 2026-11-26). The codec's jack switch, "rk817_int
+ * Headphones", is what the launcher reads for the volume's window, the status
+ * bar's headphones and Audio Output (src/device/pixel2.c, jack_present).
+ * jackswitch still holds the output at HP on the R36S, as its firmware holds
+ * "Playback Path" at SPK_HP (docs/devices/r36s.md, "The hardware").
+ */
+&{/rk817-sound} {
+	simple-audio-card,hp-det-gpios = <&gpio2 RK_PC6 GPIO_ACTIVE_LOW>;
 };
 
 /*

@@ -1984,6 +1984,11 @@ check-brick-closed:
 check-smartpro-board:
 	@sh tools/smartpro-board-check.sh
 
+# The R36S's plastron board holds what its own firmware proves: the headphone
+# jack's line as its stock tree has it, read by the launcher
+check-r36s-board:
+	@sh tools/r36s-board-check.sh
+
 # The log pack's hardware report (src/hwreport.c): its lines from a device's
 # facts, and the readers of the kernel's text they come from
 check-hwreport:
