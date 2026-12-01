@@ -5,40 +5,16 @@ Subject: [PATCH] The Smart Pro's DX delays found on each unit: SPL scans
  boot0 does, and takes the middle of each lane's window, where it wrote
  the values one unit's boot0 left. Every step is the driver's own full
  setup with one value changed and a DRAM test through the CPU; the
- result is checked at both ends of DRAM, then the configured values, then
- all again at 672 MHz. SPL logs the windows and the values; U-Boot proper
- reads them back and puts them in the kernel's /dram node (dram_clk,
- dram_tpr11, dram_tpr12, boot0's names). DRAM_SUNXI_A133_DX_SCAN and
- DRAM_SUNXI_A133_FALLBACK_CLK, the Smart Pro's defconfig only
-
+ result is checked at both ends of DRAM, then the configured values. The
+ clock stays 792 MHz: when nothing passes, the configured values are set
+ up as before, and the log says so. SPL logs the windows and the values;
+ U-Boot proper reads them back and puts them in the kernel's /dram node
+ (dram_clk, dram_tpr11, dram_tpr12, boot0's names).
+ DRAM_SUNXI_A133_DX_SCAN, the Smart Pro's defconfig only
 ---
 --- a/arch/arm/include/asm/arch-sunxi/dram_sun50i_a133.h
 +++ b/arch/arm/include/asm/arch-sunxi/dram_sun50i_a133.h
-@@ -17,13 +17,21 @@ enum sunxi_dram_type {
- 	SUNXI_DRAM_TYPE_LPDDR4
- };
- 
--static inline int ns_to_t(int nanoseconds)
-+static inline int ns_to_t_at(unsigned int clk, int nanoseconds)
- {
--	const unsigned int ctrl_freq = CONFIG_DRAM_CLK / 2;
-+	const unsigned int ctrl_freq = clk / 2;
- 
- 	return DIV_ROUND_UP(ctrl_freq * nanoseconds, 1000);
- }
- 
-+/*
-+ * Cycles at the clock the controller is being set up for (para->clk, in
-+ * scope in every mctl_set_timing_params()), not CONFIG_DRAM_CLK: with
-+ * DRAM_SUNXI_A133_DX_SCAN, SPL may set it up at a lower clock, and the
-+ * refresh interval and the other times must stay times.
-+ */
-+#define ns_to_t(nanoseconds)	ns_to_t_at(para->clk, nanoseconds)
-+
- /* MBUS part is largely the same as in H6, except for one special register */
- #define MCTL_COM_UNK_008	0x008
- /* NOTE: This register has the same importance as mctl_ctl->clken in H616 */
-@@ -125,6 +133,24 @@ check_member(sunxi_mctl_ctl_reg, unk_0x4240, 0x4240);
+@@ -125,6 +125,24 @@ check_member(sunxi_mctl_ctl_reg, unk_0x4240, 0x4240);
  #define TPR10_READ_TRAINING	BIT(22)
  #define TPR10_WRITE_TRAINING	BIT(23)
  
@@ -63,7 +39,7 @@ Subject: [PATCH] The Smart Pro's DX delays found on each unit: SPL scans
  /* MRCTRL constants */
  #define MRCTRL0_MR_RANKS_ALL	(3 << 4)
  #define MRCTRL0_MR_ADDR(x)	(x << 12)
-@@ -229,4 +255,7 @@ struct dram_config {
+@@ -229,4 +247,7 @@ struct dram_config {
  	u8 bus_full_width;	/* 1 = x32, 0 = x16 */
  };
  
@@ -73,7 +49,7 @@ Subject: [PATCH] The Smart Pro's DX delays found on each unit: SPL scans
  #endif /* _SUNXI_DRAM_SUN50I_A133_H */
 --- a/arch/arm/mach-sunxi/Kconfig
 +++ b/arch/arm/mach-sunxi/Kconfig
-@@ -186,6 +186,26 @@ config DRAM_SUNXI_TPR14
+@@ -186,6 +186,18 @@ config DRAM_SUNXI_TPR14
  	help
  	  TPR14 value from vendor DRAM settings.
  
@@ -84,18 +60,10 @@ Subject: [PATCH] The Smart Pro's DX delays found on each unit: SPL scans
 +	  SPL scans TPR11 (write) and TPR12 (read), the per-byte-lane DX
 +	  delays, at every start, as the vendor's boot0 does, and takes the
 +	  middle of each lane's window, checked by a DRAM test: the
-+	  configured values are where it starts and what it falls back to.
++	  configured values are where it starts and what it falls back to;
++	  the clock stays DRAM_CLK.
 +	  Takes TPR10's DX_BIT_DELAY0 and DX_BIT_DELAY1 bits. U-Boot proper
 +	  puts the values used in the kernel's device tree, /dram.
-+
-+config DRAM_SUNXI_A133_FALLBACK_CLK
-+	int "DRAM clock to try when nothing passes at DRAM_CLK"
-+	depends on DRAM_SUN50I_A133
-+	default 0
-+	help
-+	  With DRAM_SUNXI_A133_DX_SCAN: the clock in MHz SPL scans and checks
-+	  again at when neither the scanned nor the configured values pass at
-+	  DRAM_CLK, a multiple of 12. 0: none.
 +
  choice
  	prompt "DRAM PHY pin mapping selection"
@@ -125,7 +93,7 @@ Subject: [PATCH] The Smart Pro's DX delays found on each unit: SPL scans
  
  #ifdef CONFIG_DRAM_SUNXI_PHY_ADDR_MAP_1
  static const u8 phy_init[] = {
-@@ -1203,6 +1206,239 @@ static const struct dram_para para = {
+@@ -1203,6 +1206,235 @@ static const struct dram_para para = {
  	.tpr14 = CONFIG_DRAM_SUNXI_TPR14,
  };
  
@@ -315,57 +283,53 @@ Subject: [PATCH] The Smart Pro's DX delays found on each unit: SPL scans
 +}
 +
 +/*
-+ * At CONFIG_DRAM_CLK, then at DRAM_SUNXI_A133_FALLBACK_CLK if nothing
-+ * works there (boot0 lowers its clock too): the scanned values, then the
-+ * configured ones, each through mctl_dx_init_checked(). 0 when none pass.
++ * The scanned values, then the configured ones, each through
++ * mctl_dx_init_checked(). The clock stays CONFIG_DRAM_CLK. When neither
++ * passes the check, the configured values are set up as without the scan,
++ * and the log says so.
 + */
 +static unsigned long mctl_dx_init(struct dram_config *config)
 +{
-+	static const u16 clks[] = {
-+		CONFIG_DRAM_CLK, CONFIG_DRAM_SUNXI_A133_FALLBACK_CLK
-+	};
-+	struct dram_para p;
++	struct dram_para p = para;
 +	unsigned long size;
-+	unsigned int c;
 +	ulong start;
 +	u32 failed;
 +
-+	for (c = 0; c < ARRAY_SIZE(clks) && clks[c]; c++) {
-+		p = para;
-+		p.clk = clks[c];
++	start = timer_get_us();
++	auto_detect_ranks(&p, config);
++	failed = mctl_dx_scan(&p, config);
 +
-+		start = timer_get_us();
-+		auto_detect_ranks(&p, config);
-+		failed = mctl_dx_scan(&p, config);
-+
-+		size = mctl_dx_init_checked(&p, config);
-+		if (size) {
-+			printf("\nDRAM: %u MHz, dram_tpr11 = 0x%08x, dram_tpr12 = 0x%08x, %s (%lu ms)\nDRAM:",
-+			       p.clk, p.tpr11, p.tpr12,
-+			       failed ? "partly scanned" : "scanned",
-+			       (timer_get_us() - start) / 1000);
-+			return size;
-+		}
-+
-+		p.tpr11 = para.tpr11;
-+		p.tpr12 = para.tpr12;
-+		size = mctl_dx_init_checked(&p, config);
-+		if (size) {
-+			printf("\nDRAM: %u MHz, dram_tpr11 = 0x%08x, dram_tpr12 = 0x%08x, configured: the scanned values failed the check\nDRAM:",
-+			       p.clk, p.tpr11, p.tpr12);
-+			return size;
-+		}
-+
-+		printf("\nDRAM: nothing passed at %u MHz\nDRAM:", p.clk);
++	size = mctl_dx_init_checked(&p, config);
++	if (size) {
++		printf("\nDRAM: %u MHz, dram_tpr11 = 0x%08x, dram_tpr12 = 0x%08x, %s (%lu ms)\nDRAM:",
++		       p.clk, p.tpr11, p.tpr12,
++		       failed ? "partly scanned" : "scanned",
++		       (timer_get_us() - start) / 1000);
++		return size;
 +	}
 +
-+	return 0;
++	p.tpr11 = para.tpr11;
++	p.tpr12 = para.tpr12;
++	size = mctl_dx_init_checked(&p, config);
++	if (size) {
++		printf("\nDRAM: %u MHz, dram_tpr11 = 0x%08x, dram_tpr12 = 0x%08x, configured: the scanned values failed the check\nDRAM:",
++		       p.clk, p.tpr11, p.tpr12);
++		return size;
++	}
++
++	printf("\nDRAM: %u MHz, dram_tpr11 = 0x%08x, dram_tpr12 = 0x%08x, configured: no values passed the check\nDRAM:",
++	       p.clk, p.tpr11, p.tpr12);
++	mctl_auto_detect_dram_size(&p, config);
++	if (!mctl_core_init(&p, config))
++		return 0;
++
++	return calculate_dram_size(config);
 +}
 +
  unsigned long sunxi_dram_init(void)
  {
  	struct dram_config config;
-@@ -1211,6 +1447,9 @@ unsigned long sunxi_dram_init(void)
+@@ -1211,6 +1443,9 @@ unsigned long sunxi_dram_init(void)
  	setbits_le32(0x03000160, BIT(8));
  	clrbits_le32(0x03000168, 0x3f);
  
@@ -468,12 +432,11 @@ Subject: [PATCH] The Smart Pro's DX delays found on each unit: SPL scans
  	if (r)
 --- a/configs/trimui-smartpro_defconfig
 +++ b/configs/trimui-smartpro_defconfig
-@@ -21,6 +21,8 @@ CONFIG_DRAM_SUNXI_TPR13=0x7521
+@@ -21,6 +21,7 @@ CONFIG_DRAM_SUNXI_TPR13=0x7521
  CONFIG_DRAM_SUNXI_TPR14=0x2023211f
  CONFIG_MACH_SUN50I_A133=y
  CONFIG_SUNXI_DRAM_A133_LPDDR4=y
 +CONFIG_DRAM_SUNXI_A133_DX_SCAN=y
-+CONFIG_DRAM_SUNXI_A133_FALLBACK_CLK=672
  CONFIG_R_I2C_ENABLE=y
  CONFIG_ENV_VARS_UBOOT_CONFIG=y
  # CONFIG_SYS_MALLOC_CLEAR_ON_INIT is not set

@@ -38,11 +38,11 @@ steps away, and there the same values are on the edge.
    TPR11.
 5. Size detection and the full setup with those values, then a 64 KiB test at
    each end of the memory. If it fails, the same with the configured values.
-6. If nothing passes at 792 MHz, all of it again at 672 MHz
-   (`DRAM_SUNXI_A133_FALLBACK_CLK`): boot0 also lowers its clock when its test
-   fails. 672 MHz (1344 MT/s) is in the same LPDDR4 latency band as 792
-   (1066-1600 MT/s), so the mode registers stay right, and the controller's
-   times follow the clock. A unit that logs this needs a look; it is not a fix.
+   If those fail too, SPL sets up the configured values as before the scan
+   and says so on the serial log. The clock always stays 792 MHz: boot0
+   lowers its clock when its test fails, but which clock it takes is not
+   known, and a clock lowered by guess is a workaround. A stock boot0 serial
+   log with its `[AUTO DEBUG]` lines can show it later.
 
 The PHY's own read and write training (TPR10 bits 22 and 23 in the H616
 driver) is not used: no open source shows its registers on the A133, and no
@@ -63,7 +63,8 @@ DRAM: 1024 MiB
 
 The `xx-yy` pairs are each lane's passing window. `partly scanned` means a lane
 kept its configured value; `configured` means the scanned values failed the
-check and the configured ones passed.
+check and the configured ones passed; `no values passed the check` means
+neither did and the configured values are used anyway.
 
 U-Boot proper reads the values back from the PHY and puts them in the kernel's
 device tree, `/dram`, with boot0's names: `dram_clk`, `dram_tpr11`,
