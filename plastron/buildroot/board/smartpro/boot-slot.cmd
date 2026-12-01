@@ -32,6 +32,9 @@ if load ${devtype} ${devnum}:${distro_bootpart} ${kernel_comp_addr_r} /${slot}/I
 	# charge_boot), as board/zyperos/boot-slots.cmd gives the Pixel 2's
 	setenv zy_charge_arg
 	if test "${zy_charge}" = "1"; then setenv zy_charge_arg " zycharge=1"; fi
-	setenv bootargs "console=ttyS0,115200 loglevel=1 rdinit=/rdinit cma=64M bootscr=1${rootupdate} zyperos.root=/dev/mmcblk0p${zy_part} zyperos.slot=${slot} zyperos.trial=${trial} ${zy_theme}${zy_charge_arg}"
+	# log_buf_len=2M (the memory test card, not for main): the kernel keeps
+	# 2 MB of its log, not CONFIG_LOG_BUF_SHIFT's 256 KB, so stagemarks'
+	# zy-dmesg.txt has the start before a flood of errors too
+	setenv bootargs "console=ttyS0,115200 loglevel=1 log_buf_len=2M rdinit=/rdinit cma=64M bootscr=1${rootupdate} zyperos.root=/dev/mmcblk0p${zy_part} zyperos.slot=${slot} zyperos.trial=${trial} ${zy_theme}${zy_charge_arg}"
 	booti ${kernel_addr_r} ${ramdisk_addr_r}:${rdsize} ${fdt_addr_r}
 fi
