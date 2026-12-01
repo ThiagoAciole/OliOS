@@ -827,7 +827,7 @@ static int g_listen = -1;
 
 static void reply(int fd, const char *fmt, ...)
 {
-	char buf[1024];
+	char buf[4096];
 	va_list ap;
 	int n;
 
@@ -854,10 +854,13 @@ static void *ctl_thread(void *arg)
 			if (errno == EINTR) continue;
 			return NULL;
 		}
-		while (used < sizeof line - 1 && (n = read(fd, line + used, sizeof line - 1 - used)) > 0) {
+		/* The request to its end, the client's half-close, not only to its
+		 * line's end: answered and closed before the client's shutdown came,
+		 * that shutdown failed with ENOTCONN on macOS (check-mp4quit on a
+		 * slow CI runner: "Socket is not connected"). Every client sends its
+		 * line and shuts its side (tools/desk, tools/deskwalk.py) */
+		while (used < sizeof line - 1 && (n = read(fd, line + used, sizeof line - 1 - used)) > 0)
 			used += (size_t)n;
-			if (memchr(line, '\n', used)) break;
-		}
 		line[used] = '\0';
 		line[strcspn(line, "\r\n")] = '\0';
 		SDL_Event e;
@@ -882,18 +885,26 @@ static void ctl_start(void)
 	/* Once a run: the window can be made again (a port's menu) */
 	if (g_ctl_event != (Uint32)-1) return;
 	g_ctl_event = SDL_RegisterEvents(1);
-	if (!path || !*path || strlen(path) >= sizeof a.sun_path) return;
-	unlink(path);
+	if (!path || !*path || strlen(path) + 4 >= sizeof a.sun_path) return;
 	g_listen = socket(AF_UNIX, SOCK_STREAM, 0);
 	if (g_listen < 0) return;
+	/* Bound and listening under a name of its own, then given its name: a
+	 * socket at `path` takes connections from the moment it is there. Bound
+	 * at `path` itself, it was there before listen(), and a client that
+	 * waits for the file (every check of desk mode's does) and connects at
+	 * once was refused in between, as check-homekeys was under load. */
 	memset(&a, 0, sizeof a);
 	a.sun_family = AF_UNIX;
-	snprintf(a.sun_path, sizeof a.sun_path, "%s", path);
+	snprintf(a.sun_path, sizeof a.sun_path, "%s.new", path);
+	unlink(a.sun_path);
 	mode_t old = umask(077);
-	int ok = bind(g_listen, (struct sockaddr *)&a, sizeof a) == 0 && listen(g_listen, 8) == 0;
+	int ok = bind(g_listen, (struct sockaddr *)&a, sizeof a) == 0 && listen(g_listen, 8) == 0 &&
+	         rename(a.sun_path, path) == 0;
 	umask(old);
 	if (!ok || pthread_create(&t, NULL, ctl_thread, NULL) != 0) {
 		fprintf(stderr, "desk: no control socket at %s (%s)\n", path, strerror(errno));
+		unlink(a.sun_path);
+		unlink(path);
 		close(g_listen);
 		g_listen = -1;
 		return;
@@ -995,11 +1006,38 @@ static void json_copy(char *out, size_t cap, const char *in)
 	out[n] = '\0';
 }
 
+/* Every cursor a drawn frame showed since the last `state`, in order: a
+ * check that holds a key reads each step from it. Read by polling `state`
+ * alone, a step was missed whenever two came between two of its asks, as a
+ * busy computer's late ask did (check-shelfkeys on CI: 2 then 0, 1 never
+ * seen). More than TRAIL_MAX between two asks: `trail_lost`. */
+#define TRAIL_MAX 128
+static int g_trail[TRAIL_MAX], g_ntrail;
+static bool g_trail_lost;
+
 void desk_note_focus(const char *screen, int cursor, const char *name)
 {
+	char was[96];
+
+	snprintf(was, sizeof was, "%s", g_focus_screen);
 	json_copy(g_focus_screen, sizeof g_focus_screen, screen);
+	if (cursor != g_focus_cursor || strcmp(was, g_focus_screen)) {
+		if (g_ntrail < TRAIL_MAX) g_trail[g_ntrail++] = cursor;
+		else g_trail_lost = true;
+	}
 	g_focus_cursor = cursor;
 	json_copy(g_focus_name, sizeof g_focus_name, name);
+}
+
+/* `state`'s trail, emptied as it is said */
+static void trail_json(char *out, size_t cap)
+{
+	size_t used = 0;
+
+	out[0] = '\0';
+	for (int i = 0; i < g_ntrail; i++)
+		used += (size_t)snprintf(out + used, used < cap ? cap - used : 0, "%s%d", i ? "," : "", g_trail[i]);
+	g_ntrail = 0;
 }
 
 static void ctl_event(const SDL_Event *e, in_state *st)
@@ -1018,14 +1056,18 @@ static void ctl_event(const SDL_Event *e, in_state *st)
 	sscanf(line, "%31s %511s %63s", verb, a1, a2);
 
 	if (!strcmp(verb, "state")) {
-		char held[256], colors[160];
+		char held[256], colors[160], trail[TRAIL_MAX * 7 + 1];
+		bool lost = g_trail_lost;
 		held_json(held, sizeof held);
 		colors_json(colors, sizeof colors);
+		trail_json(trail, sizeof trail);
+		g_trail_lost = false;
 		reply(fd, "{\"ok\":true,\"device\":\"%s\",\"panel\":[%d,%d],\"zoom\":%.2f,\"frame\":%s,"
 		          "\"hz\":%.0f,\"fps\":%.0f,\"held\":[%s],\"screen\":\"%s\",\"cursor\":%d,\"focus\":\"%s\","
-		          "\"colors\":%s}",
+		          "\"colors\":%s,\"trail\":[%s],\"trail_lost\":%s}",
 		      plat_profile()->id, g_pw, g_ph, g_zoom * g_ratio, face_on() ? "true" : "false", g_hz,
-		      fps_last_second(), held, g_focus_screen, g_focus_cursor, g_focus_name, colors);
+		      fps_last_second(), held, g_focus_screen, g_focus_cursor, g_focus_name, colors, trail,
+		      lost ? "true" : "false");
 	} else if (!strcmp(verb, "press") || !strcmp(verb, "release") || !strcmp(verb, "tap") ||
 	           !strcmp(verb, "latency")) {
 		Uint32 m = chord(a1);

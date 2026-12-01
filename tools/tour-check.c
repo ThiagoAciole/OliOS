@@ -652,7 +652,7 @@ static void buttons(void)
 		tour_pose(&t, want[i].s, T0, 2000, -1, DEV(false));
 		memset(pressed, 0, sizeof pressed);
 		pressed[want[i].b] = true;
-		n = tour_buttons(&t, pressed, T0, snd);
+		n = tour_buttons(&t, pressed, NULL, 0, T0, snd);
 		snprintf(what, sizeof what, "%s pressed reaches the %s step",
 		         tour_key_name(tour_key_of(want[i].b)), tour_step_info(want[i].s)->title);
 		ck(n == 1 && snd[0] == want[i].snd, what);
@@ -660,13 +660,13 @@ static void buttons(void)
 	tour_pose(&t, TOUR_POWER, T0, 2000, -1, DEV(false));
 	memset(pressed, 0, sizeof pressed);
 	pressed[IN_POWER] = true;
-	ck(tour_buttons(&t, pressed, T0, snd) == 0 && !t.done,
+	ck(tour_buttons(&t, pressed, NULL, 0, T0, snd) == 0 && !t.done,
 	   "POWER is the caller's, not the frame's: tour_takes_power says");
 	tour_pose(&t, TOUR_A, T0, 2000, -1, DEV(false));
 	memset(pressed, 0, sizeof pressed);
 	pressed[IN_START] = true;
 	pressed[IN_SELECT] = true;
-	ck(tour_buttons(&t, pressed, T0, snd) == 1 && t.over,
+	ck(tour_buttons(&t, pressed, NULL, 0, T0, snd) == 1 && t.over,
 	   "a press after START in the same frame reaches no tour that is over");
 	/* L2 and R2 are wrong presses in every lesson that asks for another
 	 * button, each answered as any misclick is: deny, Zyper's failure, the
@@ -685,7 +685,7 @@ static void buttons(void)
 				tour_pose(&t, lessons[s2], T0, 2000, -1, DEV(false));
 				memset(pressed, 0, sizeof pressed);
 				pressed[shoulders[b2]] = true;
-				n = tour_buttons(&t, pressed, T0, snd);
+				n = tour_buttons(&t, pressed, NULL, 0, T0, snd);
 				snprintf(what, sizeof what, "%s in the %s lesson is a misclick",
 				         tour_key_name(tour_key_of(shoulders[b2])),
 				         tour_step_info(lessons[s2])->title);
@@ -697,11 +697,30 @@ static void buttons(void)
 	memset(pressed, 0, sizeof pressed);
 	pressed[IN_L2] = true;
 	pressed[IN_R2] = true;
-	ck(tour_buttons(&t, pressed, T0, snd) == 2 && t.wrong && !t.done,
+	ck(tour_buttons(&t, pressed, NULL, 0, T0, snd) == 2 && t.wrong && !t.done,
 	   "even in Music, whose note names them: its line asks for SELECT, and a shoulder "
 	   "taken there read as right (the Pixel 2 test of 1.1.1-test.3)");
 	ck(!strcmp(tour_step_info(TOUR_SELECT)->note, "L2/R2 play the previous or next song."),
 	   "Music's note says what L2/R2 do");
+	/* Leave a Game's MENU, then X, both in one frame that came late: taken
+	 * in the order they came, it lands; in the buttons' order X came first,
+	 * a wrong press, and the lesson stayed (check-tour-chords on a slow CI
+	 * runner, its MENU tap let go in the same frame as its X) */
+	{
+		const in_button menu_x[] = { IN_MENU, IN_X };
+
+		tour_pose(&t, TOUR_QUIT, T0, 2000, -1, DEV(false));
+		memset(pressed, 0, sizeof pressed);
+		pressed[IN_MENU] = pressed[IN_X] = true;
+		tour_buttons(&t, pressed, menu_x, 2, T0, snd);
+		ck(t.done && !t.wrong, "Leave a Game: MENU and X in one frame, MENU first, land it");
+		tour_pose(&t, TOUR_QUIT, T0, 2000, -1, DEV(false));
+		memset(pressed, 0, sizeof pressed);
+		pressed[IN_MENU] = pressed[IN_X] = true;
+		ck(tour_buttons(&t, pressed, (const in_button[]){ IN_X, IN_MENU }, 2, T0, snd) == 2 &&
+		   snd[0] == DS_SOUND_DENY && !t.done,
+		   "...and X first is X first, a wrong press, whichever button is lower");
+	}
 }
 
 /* Every key in every lesson, on both handhelds: only the lesson's own lands

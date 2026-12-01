@@ -235,9 +235,11 @@ bool plat_power_due(void)
 int plat_power_hold(void) { return powerhold_permille(&g_power, SDL_GetTicks()); }
 void plat_power_consume(void) { powerhold_consume(&g_power); power_pill(); }
 
+static void press(in_state *st, in_button b);
+
 void plat_power_poll(in_state *st)
 {
-	if (plat_power_due()) st->pressed[IN_POWER] = true;
+	if (plat_power_due()) press(st, IN_POWER);
 }
 
 unsigned plat_power_wait(unsigned ms)
@@ -308,7 +310,14 @@ static void sink_hold(void *ctx, in_button b, bool down)
 	st->down[b] = down;
 }
 
-static void sink_press(void *ctx, in_button b) { ((in_state *)ctx)->pressed[b] = true; }
+/* `b` pressed this frame, after the ones already pressed in it */
+static void press(in_state *st, in_button b)
+{
+	if (!st->pressed[b] && st->presses >= 0 && st->presses < IN_COUNT) st->order[st->presses++] = b;
+	st->pressed[b] = true;
+}
+
+static void sink_press(void *ctx, in_button b) { press(ctx, b); }
 static void sink_hand(void *ctx, in_button b, bool down) { ((in_state *)ctx)->held[b] = down; }
 
 static ie_sink sink_of(in_state *st)
@@ -404,11 +413,11 @@ void plat_set_btn(in_state *st, in_button b, bool down)
 			st->last_repeat[b] = 0;
 		}
 		st->down[b] = down;
-		if (plat_power_event(down)) st->pressed[b] = true;
+		if (plat_power_event(down)) press(st, b);
 		return;
 	}
 	if (down && !st->down[b]) {
-		st->pressed[b] = true;
+		press(st, b);
 		st->down_since[b] = SDL_GetTicks();
 		st->last_repeat[b] = 0;
 	}

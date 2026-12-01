@@ -1151,14 +1151,20 @@ int tour_press(tour *t, tour_key k, uint32_t now)
 	return landed(t, now);
 }
 
-int tour_buttons(tour *t, const bool pressed[IN_COUNT], uint32_t now, int sounds[IN_COUNT])
+int tour_buttons(tour *t, const bool pressed[IN_COUNT], const in_button *order, int n_order, uint32_t now,
+                 int sounds[IN_COUNT])
 {
-	int b, n = 0;
+	bool done[IN_COUNT] = { false };
+	int i, n = 0;
 
-	for (b = 0; b < IN_COUNT && !t->over; b++) {
+	/* The presses in the order they came, then any pressed with no place
+	 * in it, in the buttons' order */
+	for (i = 0; i < n_order + IN_COUNT && !t->over; i++) {
+		const int b = i < n_order ? (int)order[i] : i - n_order;
 		int snd;
 
-		if (b == IN_POWER || !pressed[b]) continue;
+		if (b < 0 || b >= IN_COUNT || b == IN_POWER || !pressed[b] || done[b]) continue;
+		done[b] = true;
 		snd = tour_press(t, tour_key_of((in_button)b), now);
 		if (snd != TOUR_QUIET) sounds[n++] = snd;
 	}

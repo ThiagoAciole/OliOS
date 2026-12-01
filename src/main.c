@@ -5330,6 +5330,7 @@ void panel_close_at(app *a, int lv, bool cut, unsigned now)
 	mm_close(lv, now, shown, g_menu_closing);
 	g_snap_next->ok = false;
 	memset(a->in.pressed, 0, sizeof a->in.pressed);
+	a->in.presses = 0;
 	if (mm_leaving(anim_now()).moving) redraw_now();
 }
 

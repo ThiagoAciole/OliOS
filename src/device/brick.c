@@ -963,6 +963,7 @@ void plat_input_poll(in_state *st)
 {
 	wdog_feed();                    /* the loop came round (wdog.h) */
 	memset(st->pressed, 0, sizeof st->pressed);
+	st->presses = 0;
 	st->power_tap = false;
 	if (plat_terminating()) st->quit_requested = true;
 	/* The jack, checked here because this is the one thing every screen does

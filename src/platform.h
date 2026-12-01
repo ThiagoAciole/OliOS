@@ -80,6 +80,14 @@ void paths_init(void);
 typedef struct {
 	bool   down[IN_COUNT];      /* what each button does: held as itself */
 	bool   pressed[IN_COUNT];   /* this frame only */
+	/* This frame's presses in the order they came, `presses` of them (a
+	 * press filtered out after leaves pressed[] false): a frame that comes
+	 * late reads several at once, and pressed[] alone gives them in the
+	 * buttons' order. The tutorial's Leave a Game wants MENU, then X: with
+	 * both in one late frame it read X first, a wrong press (check-tour-
+	 * chords on a slow CI runner) */
+	in_button order[IN_COUNT];
+	int    presses;
 	/* What the hand holds, whatever the button does with it (src/
 	 * inengine.h): MENU held, L2 held where it is a tap let go (the Pixel
 	 * 2's), a volume key held as brightness, a chord's button. The glyphs

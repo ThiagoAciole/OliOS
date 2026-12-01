@@ -317,11 +317,17 @@ static int clock_build(void *ctx, menu_row *rows, int max, const char **heading)
 {
 	clock_ui *c = ctx;
 	char id[64], found[64];
+	time_t t = time(NULL);
 
+	/* In a shot, --status's time, as the corner and MENU's Date & Time row
+	 * show it (sysmenu_screen.c): the host's moved on a minute while
+	 * check-hover-sweep showed every zone, and the page read otherwise
+	 * after. A shot with no time to show keeps the host's here. */
+	(void)shot_time(&t);
 	*heading = T(S_DATETIME_TITLE);
 	db_get_str(db_lib(), "timezone", id, sizeof id, "America/New_York");
 	db_get_str(db_lib(), AUTOZONE_FOUND_KEY, found, sizeof found, "");
-	return clock_page_rows(c, time(NULL), id, zone_auto_on(), found, plat_has_wifi(),
+	return clock_page_rows(c, t, id, zone_auto_on(), found, plat_has_wifi(),
 	                       rows, max);
 }
 

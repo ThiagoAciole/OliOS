@@ -998,6 +998,7 @@ void plat_input_poll(in_state *st)
 	wdog_feed();
 	backlight_watch();
 	memset(st->pressed, 0, sizeof st->pressed);
+	st->presses = 0;
 	st->power_tap = false;
 	if (plat_terminating()) st->quit_requested = true;
 	plat_in_battery(ask_gauge);

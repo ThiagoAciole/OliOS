@@ -245,7 +245,7 @@ static void poll_end(rig *r)
 				glyph_fail(r, "MENU+%s lit, the answer saw %s alone", in_info_of((in_button)b)->name,
 				           in_info_of((in_button)b)->name);
 		}
-		n = tour_buttons(&r->t, r->st.pressed, r->now, snd);
+		n = tour_buttons(&r->t, r->st.pressed, NULL, 0, r->now, snd);
 		(void)n;
 		memcpy(r->lit_prev, lit, sizeof lit);
 	}

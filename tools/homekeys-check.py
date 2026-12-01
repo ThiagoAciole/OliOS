@@ -110,9 +110,14 @@ def hold(sock, button, done, limit=10.0, on_frames=12, on_ms=700):
     ask(sock, f'press {button}')
 
     def look():
-        c = ask(sock, 'state')['cursor']
-        if c != seen[-1]:
-            seen.append(c)
+        # Every cursor drawn since the last ask (desk's `trail`), not only
+        # the last: an ask that comes late on a busy computer misses no step
+        st = ask(sock, 'state')
+        if st.get('trail_lost'):
+            check(False, f'{button} held: desk kept every cursor drawn (more than its trail holds)')
+        for c in st.get('trail', []):
+            if c != seen[-1]:
+                seen.append(c)
 
     t0 = time.monotonic()
     while not done(seen) and time.monotonic() - t0 < limit:

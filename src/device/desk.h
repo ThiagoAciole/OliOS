@@ -88,7 +88,9 @@ int desk_power_edge(void);
  * same of itself (src/menu_runner.c, a question's in src/main.c): its
  * heading ("" for none, the in-game menu over a program's) as the screen,
  * the row under the cursor and its words, so a check's walk waits for the
- * screen a key opens rather than for a time (tools/deskwalk.py) */
+ * screen a key opens rather than for a time (tools/deskwalk.py). `state`
+ * also says each cursor drawn since its last ask (`trail`), so a held key's
+ * every step is read however late the ask comes. */
 void desk_note_focus(const char *screen, int cursor, const char *name);
 
 #endif

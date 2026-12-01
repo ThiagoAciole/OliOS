@@ -363,10 +363,13 @@ void tour_menu_word(const char *w);
 int tour_press(tour *t, tour_key k, uint32_t now);
 
 /* This frame's presses (in_state's `pressed`), every button but POWER, each
- * to tour_press in the launcher's order, until the tour is over. POWER is the
- * caller's: tour_takes_power says whether it is the tour's, for tour_press
- * with TK_POWER. The sounds they play go into `sounds`; returns how many. */
-int tour_buttons(tour *t, const bool pressed[IN_COUNT], uint32_t now, int sounds[IN_COUNT]);
+ * to tour_press in the order they came (in_state's `order`, `n_order` of
+ * them; NULL and 0 for none known, then in the buttons' order), until the
+ * tour is over. POWER is the caller's: tour_takes_power says whether it is
+ * the tour's, for tour_press with TK_POWER. The sounds they play go into
+ * `sounds`; returns how many. */
+int tour_buttons(tour *t, const bool pressed[IN_COUNT], const in_button *order, int n_order, uint32_t now,
+                 int sounds[IN_COUNT]);
 
 /* Once a frame: a reward that has held its time moves to the next step,
  * and Leave a Game's menu, open TOUR_QUIT_WAIT_MS with no X, closes. */
