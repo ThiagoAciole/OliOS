@@ -2462,8 +2462,8 @@ static long ram_switches(void)
  * switches so far, so a log tells whether a crackle came with a switch. */
 void plat_sound_clocks(bool playing)
 {
-	/* Not on a DDR with no devfreq: the R36S's device tree leaves its DMC
-	 * off, and this file is its too */
+	/* Not on a DDR with no devfreq. This file is the R36S's too, whose DMC
+	 * has one step: the hold there changes nothing */
 	bool hold = playing && plat_usb_audio_present() && access(DMC_MAX, F_OK) == 0;
 
 	if (hold == ram_for_sound) return;

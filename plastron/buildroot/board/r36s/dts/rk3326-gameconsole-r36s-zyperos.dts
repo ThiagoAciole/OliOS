@@ -2,7 +2,8 @@
 /*
  * ZyperOS's R36S device tree: ROCKNIX's (rk3326-gameconsole-r36s.dts,
  * unchanged beside it) with the card the R36S boots from first among the
- * SD cards, and the display's gamma table (below). The RK3326's boot ROM starts from the sdmmc controller alone,
+ * SD cards, the display's gamma table, the watchdog and the DDR's rate
+ * (below). The RK3326's boot ROM starts from the sdmmc controller alone,
  * so the card that holds this system is always there; ROCKNIX's tree names
  * the sdio controller mmc0, which made the boot card mmcblk1. plastron's
  * scripts, the boot script's root= and ZyperOS find the system's card as
@@ -128,4 +129,41 @@
 &usb20_otg {
 	vbus-supply = <&vcc_host>;
 	role-switch-default-mode = "host";
+};
+
+/*
+ * The DDR at 528 MHz, as the R36S's own firmware runs it. The DDR init blob
+ * (rkbin's rk3326_ddr_333MHz_v2.12) leaves it at 333 MHz, the Pixel 2's
+ * U-Boot FSP_INIT does nothing on a plain RK3326 (its patch 0004 stops at
+ * DDR_GRF_CON1), and rk3326.dtsi's DMC is off until a board turns it on, as
+ * in ROCKNIX's ("enabled only on the eeclone until other boards are tested",
+ * its PR 3437). So the R36S's DDR3 stayed at 333 MHz (setuplog's "DDR rates:
+ * -" on Tarik's R36S-V21, 2026-11-29).
+ *
+ * The stock card's tree (rk3326-rg351mp-linux.dtb, "R36S for linux") has
+ * one step on, 528 MHz at 0.975 V (666 and 786 there, both disabled), and
+ * its perfmax asks for 528 in every mode: one rate, so the DDR never
+ * switches once it is there. The same here. The DMC driver holds the
+ * loader's 333 MHz at its probe (userspace, 9-px2-px30-dmc-boot-rate.patch)
+ * and init's datapart, which sets performance, moves it to 528 once, before
+ * the card's first work; nothing moves it after that. The DDR settings it
+ * hands BL31 (2-rk3326-037) are the stock tree's ddr_timing: its 61 drive,
+ * termination and idle values the same. vdd_logic is 0.95 to 1.15 V here,
+ * so 0.975 V is in its range.
+ */
+/ {
+	r36s_dmc_opp_table: opp-table-dmc-r36s {
+		compatible = "operating-points-v2";
+
+		opp-528000000 {
+			opp-hz = /bits/ 64 <528000000>;
+			opp-microvolt = <975000>;
+		};
+	};
+};
+
+&dmc {
+	center-supply = <&vdd_logic>;
+	operating-points-v2 = <&r36s_dmc_opp_table>;
+	status = "okay";
 };

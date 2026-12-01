@@ -45,10 +45,11 @@
 #define RK_JACK 1
 #endif
 /* Whether the DDR has a ceiling to set: its rate through the kernel's DMC
- * driver, /sys/class/devfreq/dmc. Not on the R36S (RK_DMC 0), whose device
- * tree leaves the DMC off and its DDR at the loader's rate: with the ceiling
- * in its steps, every level's write failed there, and its log said "could
- * not set every clock ceiling" at each one (Tarik's R36S, 2026-11-28). */
+ * driver, /sys/class/devfreq/dmc. Not on the R36S (RK_DMC 0), whose DMC has
+ * one step (528 MHz, its own firmware's), so there is nothing to lower it
+ * to. Before its tree turned the DMC on, every level's write failed there,
+ * and its log said "could not set every clock ceiling" at each one (Tarik's
+ * R36S, 2026-11-28). */
 #ifndef RK_DMC
 #define RK_DMC 1
 #endif

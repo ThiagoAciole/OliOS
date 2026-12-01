@@ -14,8 +14,9 @@
  * whatever was in the jack on board R36S-V12, so the volume keeps the
  * speaker's window, as ZyperOS's launcher does (its src/device/r36s.c).
  *
- * No DDR ceiling (RK_DMC 0): its device tree leaves the DMC off, so there is
- * no /sys/class/devfreq/dmc to write. */
+ * No DDR ceiling (RK_DMC 0): its DMC has one step, 528 MHz, as the R36S's
+ * own firmware has it (rk3326-gameconsole-r36s-zyperos.dts), so a ceiling
+ * would have nothing to lower it to. */
 #define RK_PORT          "r36s"
 #include "../../src/device/r36s_input.h"
 #define RK_KEYS          R36S_KEYS
