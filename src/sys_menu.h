@@ -70,7 +70,7 @@
 /* PM_LIGHTS is Side Lights, under Auto Off and Charge Limit: what the battery
  * lights show (src/sidelights.h), the other row about the battery, a page of
  * switches since the side lights lab (2026-11-06). Only where the device has
- * such lights (no_lights). */
+ * such lights (no_lights: plat_side_light_parts is none). */
 /* Show Tutorial between Controls and About: the same buttons as Controls,
  * taught a step at a time rather than listed (DESIGN.md 11.10), and like the
  * two either side of it, a row nobody needs every day. */
@@ -400,8 +400,8 @@ typedef struct {
 	 * way it runs, `xfer_cable` saying which; NULL when it is off */
 	const char *xfer;
 	bool        xfer_cable;
-	/* No lights of its own for the battery (plat_battery_lights), so no Side
-	 * Lights row. False means present like the two above, so a check that
+	/* No lights of its own that Side Lights sets (plat_side_light_parts),
+	 * so no Side Lights row. False means present like the two above, so a check that
 	 * says nothing gets every row in the enum's order - on a Brick the
 	 * launcher sets it. */
 	bool        no_lights;
@@ -635,9 +635,10 @@ int sys_menu_snaps_rows(const snaps_ui *u, snaps_bufs *b, menu_row *out,
 /* Bytes as the rows write them: "212 MB", "1.4 GB". */
 void sys_menu_bytes(unsigned long long n, char *out, size_t outn);
 
-/* MENU > Side Lights' page (src/sidelights.h): a row for each part, On or
- * Off, stepped by Left, Right or A. `ids` gets each row's part. */
-int sys_menu_lights_rows(side_lights on, menu_row *out, side_light_part *ids);
+/* MENU > Side Lights' page (src/sidelights.h): a row for each part the
+ * device's lights show (`parts`, plat_side_light_parts), On or Off, stepped
+ * by Left, Right or A. `ids` gets each row's part. */
+int sys_menu_lights_rows(side_lights on, side_lights parts, menu_row *out, side_light_part *ids);
 
 /* MENU > Display > Home Systems' page (src/homesys.h): Favorites, Recents, Collections (with one) and Screenshots (with one),
  * a rule, then every system the card has games for (`names` and `tags`, `n`

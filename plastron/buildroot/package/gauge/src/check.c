@@ -778,6 +778,122 @@ static void board(void)
 	CHECK(!lights_frame_text(&m, L_ALL, text, 20) && !text[0], "a frame that does not fit: nothing");
 }
 
+/* One light, red or green and never dark: the R36S's (lights.h, lights_one).
+ * L_RED is red, 0 green. */
+static int one(const struct lights_cfg *c, struct lights_state *s, long now)
+{
+	int w;
+
+	return lights_one(c, s, now, &w);
+}
+
+static struct lights_cfg one_cfg(const char *text)
+{
+	struct lights_cfg c = cfg(text);
+
+	lights_one_parts(&c);
+	return c;
+}
+
+static void one_light(void)
+{
+	struct lights_cfg c = one_cfg("auto battery level");
+	struct lights_state s = battery(60, 0, 0);
+	int w;
+
+	CHECK(c.level == 0 && c.battery == 0 && c.bar && c.low && c.done && c.cheer,
+	      "one light: no Battery Level, no Volume and Brightness, whatever the line says");
+	CHECK(one(&c, &s, 0) == 0, "off the cable with battery: green");
+	lights_one(&c, &s, 0, &w);
+	CHECK(w == IDLE_MS, "and nothing to wake for (%d)", w);
+	c = one_cfg("charging battery");
+	s = battery(5, 0, 0);
+	CHECK(one(&c, &s, 0) == 0 && one(&c, &s, 2000) == 0,
+	      "Battery Level's steady red under 10%%, Low Battery off, is not one of its parts");
+	c = one_cfg("auto battery level");
+
+	/* The charging: red while it charges, green full or held */
+	s = battery(40, 1, 0);
+	CHECK(one(&c, &s, 0) == L_RED && one(&c, &s, 999) == L_RED, "on the cable, charging: red, still");
+	s = battery(100, 1, 0);
+	CHECK(one(&c, &s, 0) == 0, "full: green");
+	s = battery(80, 1, 1);
+	CHECK(one(&c, &s, 0) == 0, "held at the charge limit: green");
+	c = one_cfg("low");
+	s = battery(40, 1, 0);
+	CHECK(one(&c, &s, 0) == 0, "Charging Bar off: green on the cable");
+
+	/* The low battery: the four's red flash, the same times */
+	c = one_cfg("auto");
+	s = battery(8, 0, 0);
+	CHECK(one(&c, &s, 0) == L_RED && one(&c, &s, 199) == L_RED && one(&c, &s, 200) == 0 &&
+	      one(&c, &s, 4999) == 0 && one(&c, &s, 5000) == L_RED, "under 10%%: red 200 ms every 5 s");
+	s = battery(3, 0, 0);
+	CHECK(one(&c, &s, 0) == L_RED && one(&c, &s, 150) == 0 && one(&c, &s, 300) == L_RED &&
+	      one(&c, &s, 450) == 0 && one(&c, &s, 2000) == L_RED, "under 5%%: twice every 2 s");
+	for (long t = 0; t < 6000; t += 50)
+		CHECK(one(&c, &s, t) == ((at(&c, &s, t) & L_RED) ? L_RED : 0), "the same flash as the four's at %ld", t);
+	c = one_cfg("charging");
+	s = battery(8, 0, 0);
+	CHECK(one(&c, &s, 0) == 0, "Low Battery off: green");
+
+	/* Done: red as the climb reaches the top, twice; the sparkle in turn */
+	c = one_cfg("auto");
+	s = battery(60, 0, 0);
+	lights_line(&s, &c, "done", 1000);
+	for (int k = 0; k < 8; k++)
+		CHECK(one(&c, &s, 1000 + k * 100) == (k % 4 == 3 ? L_RED : 0), "done: step %d", k);
+	CHECK(one(&c, &s, 1800) == 0 && s.ev == LE_NONE, "0.8 s, then green");
+	lights_line(&s, &c, "cheer", 2000);
+	for (int k = 0; k < 6; k++)
+		CHECK(one(&c, &s, 2000 + k * 150) == (k % 2 ? 0 : L_RED), "cheer: step %d red and green in turn", k);
+	CHECK(one(&c, &s, 2900) == 0, "0.9 s, then green");
+	lights_line(&s, &c, "done", 3000);
+	lights_line(&s, &c, "level volume 0 20", 3050);
+	CHECK(s.ev == LE_DONE && one(&c, &s, 3300) == L_RED, "a level line does not cut Done short");
+
+	/* Files moving: red as each run of the wave fills, green as it empties */
+	s = battery(60, 0, 0);
+	lights_line(&s, &c, "move 5000000 0", 0);
+	for (int k = 0; k < 16; k++)
+		CHECK(one(&c, &s, k * 100) == (k % 8 < 4 ? L_RED : 0), "files coming in: step %d", k);
+	lights_line(&s, &c, "move 0 0", 1600);
+	CHECK(one(&c, &s, 1600) == 0, "stopped: green");
+	s = battery(40, 1, 0);
+	lights_line(&s, &c, "move 0 500000", 0);
+	CHECK(one(&c, &s, 0) == L_RED && one(&c, &s, 800) == 0, "over the charging red, files going out, 200 ms a step");
+
+	/* MENU > Side Lights' previews of its four, over the low red */
+	s = battery(3, 0, 0);
+	lights_line(&s, &c, "preview bar", 0);
+	CHECK(one(&c, &s, 0) == L_RED && one(&c, &s, 1599) == L_RED && one(&c, &s, 1600) == 0,
+	      "the bar: four steps red, full green");
+	lights_line(&s, &c, "preview low", 2000);
+	CHECK(one(&c, &s, 2000) == L_RED && one(&c, &s, 2200) == 0 && one(&c, &s, 3000) == L_RED,
+	      "low: the flash, then the two");
+	lights_line(&s, &c, "preview done", 4000);
+	CHECK(one(&c, &s, 4000) == L_RED && one(&c, &s, 4400) == 0 && one(&c, &s, 5900) == L_RED &&
+	      one(&c, &s, 6500) == 0, "done: the wave down and up, then the climb's top");
+	lights_line(&s, &c, "preview cheer", 7000);
+	CHECK(one(&c, &s, 7000) == L_RED && one(&c, &s, 7150) == 0, "cheer: red and green in turn");
+	lights_line(&s, &c, "preview off", 7200);
+	CHECK(one(&c, &s, 8000) == L_RED && one(&c, &s, 8150) == 0, "off: the low red again (3%%, twice every 2 s)");
+
+	/* L2+R2 is not offered on one light: nothing, and never left set */
+	s = battery(60, 0, 0);
+	lights_ask(&s, 0);
+	CHECK(one(&c, &s, 0) == 0 && s.asked_at == -1, "asked: nothing on one light");
+
+	/* Never a wake of 0 ms */
+	s = battery(3, 1, 0);
+	lights_line(&s, &c, "move 1 1", 0);
+	lights_line(&s, &c, "cheer", 0);
+	for (long t = 0; t < 5000; t += 7) {
+		lights_one(&c, &s, t, &w);
+		CHECK(w >= 1, "one light: a wake of %d ms at %ld", w, t);
+	}
+}
+
 int main(void)
 {
 	parse();
@@ -791,6 +907,7 @@ int main(void)
 	previews();
 	asked();
 	never_spins();
+	one_light();
 	printf("gauge-check: %d checks, %d failed\n", checks, fails);
 	return fails != 0;
 }

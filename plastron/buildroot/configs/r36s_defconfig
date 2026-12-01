@@ -77,7 +77,9 @@ BR2_PACKAGE_ZYPEROS_EQ=y
 # The USB port a host for a USB-C DAC, a device for a computer, by the ID pin
 BR2_PACKAGE_USBROLE=y
 BR2_PACKAGE_USBDRIVE=y
-# No battery lights on the R36S: no gauge
+# Its one light, red or green, for MENU > Side Lights (board/r36s's
+# etc/default/gauge names it)
+BR2_PACKAGE_GAUGE=y
 # The hardware watchdog petted from init's first step (package/hwdog), as on
 # the Pixel 2: its U-Boot, which the R36S boots, starts it, and without a
 # petter the chip reset itself about 21 s into every start (the R36S's

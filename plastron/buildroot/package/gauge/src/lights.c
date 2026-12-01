@@ -513,6 +513,98 @@ int lights_frame(const struct lights_cfg *c, struct lights_state *s, long now, i
 	return bits;
 }
 
+/* ---- one light, red or green -------------------------------------------- */
+
+/* The preview of a part on one light at t ms into it (lights.h, lights_one) */
+static int one_preview(int part, long t, int *w)
+{
+	switch (part) {
+	case PV_BAR:   /* the four's loop: four steps filling, red; full, green */
+		soon(w, STEP_MS - t % STEP_MS);
+		return t / STEP_MS % 5 < 4 ? L_RED : 0;
+	case PV_LOW:   /* the four's: the bottom light's red is this light's */
+		return preview_bits(NULL, PV_LOW, t, w) & L_RED;
+	case PV_DONE: {
+		long u = t % PV_DONE_MS;
+
+		if (u >= 24 * PACE_MS) {
+			soon(w, PV_DONE_MS - u);
+			return 0;
+		}
+		soon(w, PACE_MS - u % PACE_MS);
+		if (u < 16 * PACE_MS)   /* the wave down, then up */
+			return u / PACE_MS % 8 < 4 ? L_RED : 0;
+		return u / PACE_MS % 4 == 3 ? L_RED : 0;   /* the climb at the top */
+	}
+	case PV_CHEER: {
+		long u = t % PV_CHEER_MS, step = PACE_MS * 3 / 2;
+
+		if (u >= 6 * step) {
+			soon(w, PV_CHEER_MS - u);
+			return 0;
+		}
+		soon(w, step - u % step);
+		return u / step % 2 ? 0 : L_RED;
+	}
+	}
+	return 0;   /* Battery Level, Volume and Brightness: not on one light */
+}
+
+int lights_one(const struct lights_cfg *c, struct lights_state *s, long now, int *wait)
+{
+	int red = 0, w = IDLE_MS, previewing = 0;
+
+	/* On the cable: red while it charges, green when full or held */
+	if (s->known && s->plugged && c->bar)
+		red = s->pct < 100 && !s->held ? L_RED : 0;
+
+	/* Files moving: the wave's run, red as it fills, green as it empties */
+	if (s->mv_on && moving(c, s, now, &w) >= 0)
+		red = s->mv_step < WAVE_STEPS / 2 ? L_RED : 0;
+
+	/* The newest pattern for its time: Done and the sparkle (no level:
+	 * lights_one_parts turns it off) */
+	if (s->ev != LE_NONE) {
+		int pw = IDLE_MS, b = pattern(s, now, &pw);
+		long t = now - s->ev_at;
+
+		if (b < 0) {
+			s->ev = LE_NONE;
+		} else if (s->ev == LE_DONE) {
+			red = t / PACE_MS % 4 == 3 ? L_RED : 0;
+			soon(&w, pw);
+		} else {
+			if (s->ev == LE_CHEER)
+				red = t / (PACE_MS * 3 / 2) % 2 ? 0 : L_RED;
+			soon(&w, pw);
+		}
+	}
+
+	/* MENU > Side Lights' preview over all of that */
+	if (s->pv_part != PV_NONE) {
+		if (now - s->pv_last >= PREVIEW_HOLD_MS) {
+			s->pv_part = PV_NONE;
+		} else {
+			long t = now - s->pv_at;
+
+			red = one_preview(s->pv_part, t < 0 ? 0 : t, &w);
+			soon(&w, s->pv_last + PREVIEW_HOLD_MS - now);
+			previewing = 1;
+		}
+	}
+
+	s->asked_at = -1;   /* L2+R2: not offered on one light */
+
+	/* The low battery's red flash through everything but the preview */
+	if (low_red(c, s, now, &w) && !previewing)
+		red = L_RED;
+
+	*wait = w;
+	return red;
+}
+
+void lights_one_parts(struct lights_cfg *c) { c->level = c->battery = 0; }
+
 int lights_default(const char *text, const char *key, char *out, unsigned long n)
 {
 	size_t len = strlen(key);

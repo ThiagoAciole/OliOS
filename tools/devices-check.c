@@ -15,6 +15,7 @@
 
 #include "../src/canvas.h"
 #include "../src/device/profile.h"
+#include "../src/sidelights.h"
 #include "../src/ds/button.h"
 #include "../src/thermal.h"
 #include "device/build.h"
@@ -109,6 +110,7 @@ static void pixel2(void)
 	   "pixel2: A, VOL+ and L2 as printed");
 	ck(p->batt_empty_mv == 3450,
 	   "pixel2: its battery empty under 3.45 V under load, 50 mV over its 3.40 V design minimum (src/battempty.h)");
+	ck(p->side_lights == LIGHTS_ALL, "pixel2: its four side lights show every part of Side Lights");
 }
 
 static void brick(void)
@@ -133,6 +135,7 @@ static void brick(void)
 	ck(!strcmp(p->short_name, "Brick"), "brick: a Brick to the other handheld (\"Brick 0C11\")");
 	ck(p->screen_colors, "brick: Screen Colors, on its display's own gamma table");
 	ck(p->mute_switch, "brick: its side mute switch");
+	ck(p->side_lights == LIGHTS_ALL, "brick: its LEDs, as four lights, show every part of Side Lights");
 	{
 		/* Its core options: some, and the Pixel 2's rumble, as its motor
 		 * runs (src/device/brick_coreopts.c): both N64 cores' Rumble Pak
@@ -191,6 +194,7 @@ static void smartpro(void)
 	ck(label_is(p, IN_ACCEPT, "A") && label_is(p, IN_VOLDN, "VOL-") && label_is(p, IN_R2, "R2") &&
 	   label_is(p, IN_SELECT, "SELECT") && label_is(p, IN_START, "START"),
 	   "smartpro: A, VOL-, R2, SELECT and START as printed");
+	ck(p->side_lights == 0, "smartpro: no lights the gauge drives, no Side Lights");
 }
 
 /* The R36S: a start for volunteers (docs/devices/r36s.md), its facts from
@@ -207,7 +211,10 @@ static void r36s(void)
 	ck(near(p->screen.active_w_mm, 70.0f) && near(p->screen.active_h_mm, 52.5f), "r36s: 3.5 in of glass at 4:3");
 	ck(p->chords.bright == DEV_BRIGHT_MENU_VOL && p->chords.menu_on_release && !p->chords.lr2_taps &&
 	   p->chords.home_chord && !p->chords.battery_chord,
-	   "r36s: brightness on FN+VOL, FN on release, Home, no side lights so L2/R2 plain keys");
+	   "r36s: brightness on FN+VOL, FN on release, Home, one light that cannot flash four levels so L2/R2 plain keys");
+	ck(p->side_lights == ((1u << LP_BAR) | (1u << LP_LOW) | (1u << LP_DONE) | (1u << LP_CHEER)),
+	   "r36s: its one light, red or green, shows the charging, the low battery, files and covers and the "
+	   "sparkle; not Battery Level's four steps or the volume's eight");
 	ck(menu && !strcmp(menu->label, "FN") && menu->cap == DEV_CAP_ROUND && menu->icon == DEV_ICON_NONE,
 	   "r36s: MENU is the round key printed FN");
 	ck(!dev_button_of(p, IN_BRIGHTUP) && !dev_button_of(p, IN_BRIGHTDN), "r36s: no brightness keys of its own");
@@ -272,7 +279,8 @@ static void answers(void)
 		   plat_link_wifi() == p->link_wifi && plat_link_cable() == p->link_cable &&
 		   plat_has_mute_switch() == p->mute_switch &&
 		   plat_brightness_on_volume() == (p->chords.bright == DEV_BRIGHT_MENU_VOL) &&
-		   plat_battery_lights() == p->chords.battery_chord, what);
+		   plat_battery_lights() == p->chords.battery_chord &&
+		   plat_side_light_parts() == p->side_lights, what);
 	}
 	plat_profile_select("desktop");
 }

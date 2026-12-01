@@ -7,5 +7,8 @@ CHECKS += check-gauge
 #| off`; files moving: the wave down for files coming in and up for files going out, its pace by
 #| the speed (200, 100 and 60 ms), the bigger way chosen as each run begins and never cut, 1.5 s
 #| past the last line or `move 0 0`, over the bar and under the patterns, off with Files and
-#| Covers, lines that are not two numbers ignored; L2+R2 over all of it; and no wake of 0 ms
-#| anywhere
+#| Covers, lines that are not two numbers ignored; L2+R2 over all of it; no wake of 0 ms
+#| anywhere; and the R36S's one light, red or green and never dark: red while charging and green
+#| full or held, the four's low-battery flash at the same times, Done red at the climb's top, the
+#| sparkle red and green in turn, files moving red as each run fills, its four previews, no
+#| Battery Level or level lines whatever the setting says, and L2+R2 ignored

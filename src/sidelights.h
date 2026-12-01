@@ -5,9 +5,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/* MENU > Side Lights, on a device that shows the battery on lights of its own
- * (plat_battery_lights: the GKD Pixel 2's four, which plastron's gauge
- * drives). A page of six switches, each part of what they show on its own
+/* MENU > Side Lights, on a device with lights of its own that plastron's
+ * gauge drives (plat_side_light_parts: the GKD Pixel 2's four, the Brick's
+ * LEDs as four, the R36S's one light that is red or green). A page of six
+ * switches, fewer where the lights cannot show a part (the R36S: four), each
+ * part of what they show on its own
  * (My picks in the side lights lab, 2026-11-06; DESIGN.md 11.27):
  *
  *   Charging Bar           a bar filling on the cable, still when full and
@@ -69,10 +71,11 @@ side_lights side_lights_parse(const char *text);
 void side_lights_line(side_lights on, char *out, size_t cap);
 
 /* A part's row on the page, and the page's row in MENU: "All on", "3 on",
- * "Off". All on is every part a new card has on, Battery Level or not, so a
- * card that kept the default reads as it did before the row came. */
+ * "Off", counting the parts the device's lights show (`parts`,
+ * plat_side_light_parts) and no other. All on is every one of them on,
+ * Battery Level too where it is one. */
 const char *side_lights_part_name(side_light_part p);
-const char *side_lights_value(side_lights on, char *buf, size_t cap);
+const char *side_lights_value(side_lights on, side_lights parts, char *buf, size_t cap);
 
 static inline bool side_lights_has(side_lights on, side_light_part p) { return (on >> p) & 1u; }
 static inline side_lights side_lights_flip(side_lights on, side_light_part p) { return on ^ (1u << p); }

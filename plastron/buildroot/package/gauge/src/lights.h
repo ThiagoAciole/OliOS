@@ -123,11 +123,46 @@ int lights_frame(const struct lights_cfg *c, struct lights_state *s, long now, i
 int lights_level_bits(int pct);
 
 /*
+ * One light that is red or green and never dark: the R36S's, one GPIO
+ * (gpio2 PB5) with the red LED lit while it is high and the green one while
+ * it is low, as its own firmware drives it (its "Change LED to Red.sh"
+ * writes 1 for red, "Change LED to Green.sh" 0 for green, and its
+ * batt_life_warning.py.green keeps it green and turns it red when the
+ * battery is low). The same setting and lines as the four, each part as a
+ * colour can say it, green the rest:
+ *
+ *   Charging Bar       red while it charges, green when full or held at the
+ *                      charge limit
+ *   Low Battery        the four's red flash, the same times, over the rest
+ *   Files and Covers   files moving: red for the filling half of each run of
+ *                      the wave, green for the emptying half, at the wave's
+ *                      pace; Done: red as the climb reaches the top, twice
+ *   Achievements       the sparkle's two pairs as red and green in turn
+ *
+ * Battery Level and Volume and Brightness are not shown: one light cannot
+ * say four levels or eight steps, and the one it could say, under 10%, is
+ * Low Battery's (lights_one_parts turns them off). L2+R2 is not offered
+ * there (ZyperOS's R36S profile), and is ignored.
+ *
+ * L_RED for red, 0 for green; *wait as lights_frame's.
+ */
+int lights_one(const struct lights_cfg *c, struct lights_state *s, long now, int *wait);
+
+/* The setting as one light reads it: Battery Level and Volume and Brightness
+ * off whatever the line says, so their lines are not taken (a level line
+ * would cut a Done short and show nothing). gauge.c, after lights_parse. */
+void lights_one_parts(struct lights_cfg *c);
+
+/*
  * A board's own facts, from its /etc/default/gauge (gauge.c, BOARD): KEY=value
  * lines, a value in quotes or not. `key`'s value into out (n bytes, always
  * ended): 1 when the line is there with a value, else 0 and out "". So the
  * Pixel 2 needs no file, and the TrimUI Brick names its own battery, charger,
- * setting and LEDs (board/brick/rootfs-overlay/etc/default/gauge).
+ * setting and LEDs (board/brick/rootfs-overlay/etc/default/gauge). The R36S
+ * names its setting, its one light (ONE_LIGHT, lights_one) and its charger:
+ * the DC port's line, a gpio-charger in its device tree (dc-charger), as the
+ * RK817's plug-in bit does not follow that port
+ * (board/r36s/rootfs-overlay/etc/default/gauge).
  */
 int lights_default(const char *text, const char *key, char *out, unsigned long n);
 

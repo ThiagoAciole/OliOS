@@ -47,6 +47,8 @@
  * and USB input, its card folder, and its 23 RGB LEDs as one frame (its
  * kernel's /sys/class/led/frame), which LEDs are each of the four lights and
  * how bright (lights.h, lights_map_parse): the same picture, in colour.
+ * The R36S's names its one light, red or green and never dark (ONE_LIGHT,
+ * lights.h's lights_one), and its charger, the DC port's gpio-charger.
  *
  * For trying each state without waiting on the battery, /tmp/gauge-test
  * holding "PERCENT PLUGGED [HELD]" ("60 1", "5 0", "85 1 1") stands in for
@@ -82,6 +84,7 @@ static char CHARGER[128] = "/sys/class/power_supply/rk817-charger/online";
 static char MODE[128]    = "/mnt/SDCARD/.userdata/pixel2/side-lights";
 
 static int led_fd[5] = { -1, -1, -1, -1, -1 };
+static int one_fd = -1;            /* the R36S's: one light, 1 red, 0 green */
 static int frame_fd = -1;          /* the Brick's: all its LEDs in one write */
 static struct lights_map frame_map;
 static int shown = -1;   /* what the lights show now, as bits */
@@ -148,6 +151,8 @@ static void read_mode(struct lights_cfg *c)
 
 	read_text(MODE, buf, sizeof buf);
 	lights_parse(c, buf);
+	if (one_fd >= 0)
+		lights_one_parts(c);
 }
 
 /* The board's file, its values over the Pixel 2's paths; the lights it
@@ -163,6 +168,17 @@ static int read_board(void)
 	if (lights_default(text, "STATUS", v, sizeof v)) snprintf(STATUS, sizeof STATUS, "%s", v);
 	if (lights_default(text, "CHARGER", v, sizeof v)) snprintf(CHARGER, sizeof CHARGER, "%s", v);
 	if (lights_default(text, "MODE", v, sizeof v)) snprintf(MODE, sizeof MODE, "%s", v);
+	if (lights_default(text, "ONE_LIGHT", v, sizeof v)) {
+		one_fd = open(v, O_WRONLY | O_CLOEXEC);
+		if (one_fd < 0) {
+			char line[256];
+
+			snprintf(line, sizeof line, "gauge: " BOARD "'s ONE_LIGHT %s would not open\n", v);
+			log_to_kernel(line);
+			return 0;
+		}
+		return 1;
+	}
 	if (!lights_default(text, "FRAME", v, sizeof v))
 		return 1;
 	frame_fd = open(v, O_WRONLY | O_CLOEXEC);
@@ -186,6 +202,7 @@ static void show(int bits)
 {
 	if (bits == shown)
 		return;
+	if (one_fd >= 0 && pwrite(one_fd, bits & L_RED ? "1" : "0", 1, 0) < 0) { /* the light stays as it was */ }
 	if (frame_fd >= 0) {
 		char text[FRAME_LEDS_MAX * 7 + 1];
 		unsigned long len = lights_frame_text(&frame_map, bits, text, sizeof text);
@@ -250,13 +267,13 @@ int main(void)
 
 	int board = read_board();
 
-	for (int i = 0; i < 5 && frame_fd < 0; i++) {
+	for (int i = 0; i < 5 && frame_fd < 0 && one_fd < 0; i++) {
 		char path[64];
 
 		snprintf(path, sizeof path, "/sys/class/leds/battery%d/brightness", i);
 		led_fd[i] = open(path, O_WRONLY | O_CLOEXEC);
 	}
-	if (!board || (frame_fd < 0 && led_fd[0] < 0 && led_fd[4] < 0)) {
+	if (!board || (frame_fd < 0 && one_fd < 0 && led_fd[0] < 0 && led_fd[4] < 0)) {
 		/* No lights to drive: wait here rather than let init respawn us
 		 * over and over */
 		log_to_kernel("gauge: no battery lights in this device tree\n");
@@ -299,7 +316,7 @@ int main(void)
 			lights_battery(&st, pct, plugged, held, now);
 			read_at = now;
 		}
-		bits = lights_frame(&cfg, &st, now, &wait);
+		bits = one_fd >= 0 ? lights_one(&cfg, &st, now, &wait) : lights_frame(&cfg, &st, now, &wait);
 		show(bits);
 
 		if (poll(pf, 3, wait) <= 0) {

@@ -1,0 +1,19 @@
+# plastron's gauge on the R36S (package/gauge): the Pixel 2's battery and
+# charger paths (the same RK817), its MENU > Side Lights setting in its own
+# card folder, and its one light: a red and a green LED on one GPIO,
+# gpio2 PB5, red while the line is high and green while it is low, as its own
+# firmware drives it ("Change LED to Red.sh" writes 1, "Change LED to
+# Green.sh" 0). ZyperOS's device tree makes it the LED red:status
+# (rk3326-gameconsole-r36s-zyperos.dts); the gauge shows each part as a
+# colour can say it (lights.h, lights_one).
+#
+# CHARGER: the DC port, the R36S's charging port. Its stock tree watches it
+# on a line of its own (the BSP charger's dc_det_gpio, gpio0 PB3, high with a
+# charger in), which the RK817's plug-in bit does not follow, so
+# rk817-charger/online stays 0 with a charger in. ZyperOS's tree makes that
+# line a gpio-charger, dc-charger (rk3326-gameconsole-r36s-zyperos.dts), whose
+# online the launcher (src/device/r36s.c, RK_DC_ONLINE) and lastoff read for
+# the cable too. Its uevents wake the gauge as the RK817's do.
+MODE=/mnt/SDCARD/.userdata/r36s/side-lights
+ONE_LIGHT=/sys/class/leds/red:status/brightness
+CHARGER=/sys/class/power_supply/dc-charger/online

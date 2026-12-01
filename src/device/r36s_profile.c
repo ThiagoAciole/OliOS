@@ -9,14 +9,17 @@
  *
  * FN is the launcher's MENU, a round key with the word printed over it:
  * the Pixel 2's FUNCTION, seen when it is let go, and brightness is FN with
- * a volume key, as the R36S has no keys of its own for it. It has one light
- * and no side lights, so L2 and R2 are plain keys. Its left stick moves as
+ * a volume key, as the R36S has no keys of its own for it. It has one light,
+ * red or green, which MENU > Side Lights sets for the parts a colour can
+ * say (side_lights below); one light cannot flash the battery's four
+ * levels, so L2 and R2 are plain keys. Its left stick moves as
  * the d-pad does on the launcher's screens (src/device/pixel2.c, its
  * stickpad), its right stick does nothing there, and its clicks are L3 and
  * R3, which the launcher names and draws; in a game Diatom gives the core
  * both sticks and both clicks. */
 #include "profile.h"
 #include "r36s_input.h"
+#include "../sidelights.h"   /* LP_BAR ... */
 
 /* Its core options (src/device/r36s_coreopts.c), linked in its build alone */
 extern const dev_default dev_coreopts_r36s[];
@@ -98,6 +101,12 @@ const device_profile device_profile_r36s = {
 	/* The PX30 VOP's gamma table, as the Pixel 2's (the same display
 	 * block), not yet tried on an R36S */
 	.screen_colors = true,
+	/* Its one light, red or green on one line (gpio2 PB5) and never dark,
+	 * shows what a colour can say: the charging (red, green when full), the
+	 * low battery's red flash, files moving and Done, the sparkle. Not
+	 * Battery Level's four steps or the volume's eight (docs/devices/
+	 * r36s.md, "The light") */
+	.side_lights = (1u << LP_BAR) | (1u << LP_LOW) | (1u << LP_DONE) | (1u << LP_CHEER),
 	/* No radio of its own; a USB adapter on the OTG port, as the Pixel 2
 	 * takes one, not yet tried on an R36S */
 	.wifi = DEV_WIFI_ADAPTER,

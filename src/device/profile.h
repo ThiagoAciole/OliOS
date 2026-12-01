@@ -134,6 +134,13 @@ typedef struct device_profile {
 	/* A gamma table between the frame and the panel, per channel, that
 	 * MENU > Display > Screen Colors sets (src/panelgamma.h): the Pixel 2's VOP */
 	bool screen_colors;
+	/* The parts of MENU > Side Lights the device's own lights can show, a bit
+	 * each as src/sidelights.h numbers them (1u << LP_BAR ...), drawn by
+	 * plastron's gauge; 0 where it has none, and no Side Lights row. The
+	 * Pixel 2's four lights and the Brick's LEDs show every part; the R36S's
+	 * one light, red or green and never dark, shows those a colour can say
+	 * (docs/devices/r36s.md, "The light"). */
+	unsigned side_lights;
 	dev_wifi wifi;
 	/* The chip's thermal zones by their type, as its device tree names
 	 * them, the hottest of them its temperature (src/thermal.h);
@@ -263,6 +270,9 @@ bool plat_brightness_on_volume(void);
  * and the TrimUI Brick's LEDs as four lights, which plastron's gauge
  * drives). What MENU > Controls says. */
 bool plat_battery_lights(void);
+/* The parts of MENU > Side Lights this device's lights show (the profile's
+ * side_lights): its page's rows, and no row in MENU where it is 0. */
+unsigned plat_side_light_parts(void);
 /* Whether NES Player 2 (src/p2.h) is offered here: a device whose own
  * hotspot (hostapd on a USB Wi-Fi adapter or the board's radio) and cable
  * link (the USB network gadget) it was built and tried on, the Pixel 2 and

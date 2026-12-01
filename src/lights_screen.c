@@ -45,7 +45,7 @@ static int lights_build(void *ctx, menu_row *rows, int max, const char **heading
 
 	(void)max;
 	*heading = T(S_PANEL_SIDE_LIGHTS);
-	n = sys_menu_lights_rows(plat_side_lights(), rows, ids);
+	n = sys_menu_lights_rows(plat_side_lights(), plat_side_light_parts(), rows, ids);
 	for (i = 0; i < n; i++) pg->sound[i] = MENU_SND_RING;
 	if (n > 0 && side_lights_preview_step(&pg->pv, ids[pg->sel < 0 ? 0 : pg->sel >= n ? n - 1 : pg->sel],
 	                                      plat_now_ms(), line, sizeof line))
@@ -58,7 +58,7 @@ static menu_result lights_key(app *a, void *ctx, in_button key, int sel)
 	menu_row rows[LP_COUNT];
 	side_light_part ids[LP_COUNT];
 	side_lights on = plat_side_lights();
-	int n = sys_menu_lights_rows(on, rows, ids);
+	int n = sys_menu_lights_rows(on, plat_side_light_parts(), rows, ids);
 
 	(void)a; (void)ctx;
 	if (key != IN_LEFT && key != IN_RIGHT && key != IN_ACCEPT) return MENU_STAY;
@@ -173,8 +173,8 @@ void lights_shot_draw(app *a, int row)
 	side_light_part ids[LP_COUNT];
 	int n;
 
-	if (!plat_battery_lights()) return;
-	n = sys_menu_lights_rows(plat_side_lights(), rows, ids);
+	if (!plat_side_light_parts()) return;
+	n = sys_menu_lights_rows(plat_side_lights(), plat_side_light_parts(), rows, ids);
 	ui_scrim(a->r, 0);
 	menu_draw(a, T(S_PANEL_SIDE_LIGHTS), rows, n, row >= 0 && row < n ? row : 0, menu_std_width(a), MENU_ZYPEROS);
 }

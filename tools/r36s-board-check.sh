@@ -3,7 +3,7 @@
 # (docs/devices/r36s.md, "The hardware"), which nothing on this Mac can try
 # on the unit. Each line below is read from the files as they are: ZyperOS's
 # device tree (rk3326-gameconsole-r36s-zyperos.dts, ROCKNIX's beside it), its
-# overlay and its launcher file.
+# overlay (the gauge's board file, jackswitch) and its launcher file.
 set -u
 cd "$(dirname "$0")/.."
 B=plastron/buildroot/board/r36s
@@ -54,6 +54,46 @@ awk '/^#ifndef RK_JACK/ { getline; print; exit }' diatom/port/pixel2.c | grep -q
 grep -qx 'OUTPUT=HP' $B/rootfs-overlay/etc/default/jackswitch &&
 	ok "jackswitch holds the output at HP" ||
 	bad "board/r36s's etc/default/jackswitch does not hold OUTPUT=HP"
+
+# 4. The light: a red and a green LED on one GPIO, gpio2 PB5 (gpio 77), red
+# while it is high, as the stock firmware's scripts drive it ("Change LED to
+# Red.sh" writes 1, "Change LED to Green.sh" 0): one LED, red:status, lit red
+# and dark green, green from the probe
+node '&leds' > "${TMPDIR:-/tmp}/r36s-leds.$$"
+L="${TMPDIR:-/tmp}/r36s-leds.$$"
+grep -q 'gpios = <&gpio2 RK_PB5 GPIO_ACTIVE_HIGH>;' "$L" && grep -q 'color = <LED_COLOR_ID_RED>;' "$L" &&
+	grep -q 'function = LED_FUNCTION_STATUS;' "$L" && grep -q 'default-state = "off";' "$L" &&
+	ok "the light: gpio2 PB5 active high, red:status, green from the probe" ||
+	bad "ZyperOS's tree has no red:status LED on <&gpio2 RK_PB5 GPIO_ACTIVE_HIGH>, off at the probe"
+rm -f "$L"
+code "$R" | grep -q 'leds: gpio-leds {' &&
+	ok "ROCKNIX's tree has the gpio-leds node (&leds) that ZyperOS's tree adds to" ||
+	bad "ROCKNIX's tree has no leds: gpio-leds for ZyperOS's tree to add to"
+code "$R" | grep -q '&gpio2 RK_PB5\|<2 RK_PB5' && bad "ROCKNIX's tree already uses gpio2 PB5"
+[ "$(code "$Z" | grep -c '&gpio2 RK_PB5')" = 1 ] || bad "ZyperOS's tree names gpio2 PB5 more than once"
+
+# 5. plastron's gauge drives it: built for the R36S, and its board's file
+# names that LED, the R36S's own setting, and its charger: the DC port's
+# gpio-charger (the tree's dc-charger, gpio0 PB3), the online the launcher
+# (RK_DC_ONLINE) and lastoff read too, so the light is red on the DC port's
+# charger, which the RK817's plug-in bit does not follow
+G=$B/rootfs-overlay/etc/default/gauge
+DC=/sys/class/power_supply/dc-charger/online
+grep -qx 'BR2_PACKAGE_GAUGE=y' plastron/buildroot/configs/r36s_defconfig &&
+	ok "the gauge is built for the R36S" || bad "r36s_defconfig does not build the gauge"
+grep -qx 'ONE_LIGHT=/sys/class/leds/red:status/brightness' "$G" &&
+	grep -qx 'MODE=/mnt/SDCARD/.userdata/r36s/side-lights' "$G" &&
+	ok "the gauge's board file: the one light red:status, the r36s folder's setting" ||
+	bad "board/r36s's etc/default/gauge does not name ONE_LIGHT red:status and the r36s MODE"
+grep -qx "CHARGER=$DC" "$G" &&
+	grep -q "^#define RK_DC_ONLINE[[:space:]]*\"$DC\"" src/device/r36s.c &&
+	grep -qx "ONLINE=$DC" $B/rootfs-overlay/etc/default/lastoff &&
+	code "$Z" | grep -q 'dc-charger {' &&
+	ok "the gauge's charger is the DC port's dc-charger, as the launcher's and lastoff's" ||
+	bad "board/r36s's etc/default/gauge does not say CHARGER=$DC, the dc-charger the launcher and lastoff read"
+grep -q 'DC_CHARGING' "$G" plastron/buildroot/package/gauge/src/gauge.c &&
+	bad "the gauge still takes the battery's \"Charging\" for the cable (DC_CHARGING): it says so only with the RK817's own input in"
+grep -q '^FRAME' "$G" && bad "the R36S's gauge file names a frame of LEDs too"
 
 if [ "$fails" -gt 0 ]; then
 	echo "r36s-board-check: $fails failed"

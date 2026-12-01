@@ -3862,6 +3862,28 @@ them; L2+R2 and MENU > Side Lights are the Brick's too (its profile's
 battery_chord). Which LED is where on the Brick is a first guess until a
 tester has seen them lit.
 
+The R36S has one light, a red and a green LED on one GPIO (gpio2 PB5), red
+while the line is high and green while it is low, so it is always one or the
+other, never dark: its own firmware drives it so ("Change LED to Red.sh",
+"Change LED to Green.sh", and its battery warning, which keeps it green and
+turns it red when the battery is low). The same gauge, the same setting and
+the same lines show on it each part a colour can say, green the rest
+(package/gauge/src/lights.h, lights_one), my ask "Implement led modes like
+we do on the pixel" (2026-11-30):
+
+- **Charging Bar**: red while it charges, green when full or while Charge
+  Limit holds it.
+- **Low Battery**: the four's red flash, the same times, over everything.
+- **Files and Covers**: files moving, red for the filling half of each run of
+  the wave and green for the emptying half, at the wave's pace; Done, red as
+  the climb reaches the top, twice.
+- **Achievements**: the sparkle's two pairs as red and green in turn.
+
+Battery Level and Volume and Brightness are not on its page: one light cannot
+say four levels or eight steps, and the one it could say, under 10%, is Low
+Battery's. Nor is L2+R2: there L2 and R2 are game keys. Its page has four
+rows, and "All on" counts those four (its profile's side_lights).
+
 - **Charging Bar**, on the cable: the lights held for each full quarter, then
   one more every 400 ms up to all four, and again, in games as on the shelf
   ("Moving, as today"). Still at all four when full, and still at the level
@@ -3930,7 +3952,7 @@ battery level over all of it, four times in 2 s, in every setting.
 **Side Lights** in MENU, under Charge Limit, says how many parts are on ("All
 on", "3 on", "Off"); A opens its page ("A page of switches"): Charging Bar,
 Low Battery, Battery Level, Volume and Brightness, Files and Covers,
-Achievements, each On or Off, stepped by Left, Right or A and heard as a
+Achievements (on the R36S the four its light shows), each On or Off, stepped by Left, Right or A and heard as a
 ring. All on means every part, Battery Level too, so a card that kept the
 default (Battery Level off) reads "5 on" *(my ask, 2026-11-21: "on the led
 settings Battery level was off and it said all on")*. Every change is

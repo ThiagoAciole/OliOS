@@ -75,15 +75,18 @@ void side_lights_line(side_lights on, char *out, size_t cap)
 	}
 }
 
-const char *side_lights_value(side_lights on, char *buf, size_t cap)
+const char *side_lights_value(side_lights on, side_lights parts, char *buf, size_t cap)
 {
 	int i, n = 0;
 
+	/* The parts the lights show: a part with no row is not counted */
+	parts &= LIGHTS_ALL;
+	on &= parts;
 	for (i = 0; i < LP_COUNT; i++) n += side_lights_has(on, (side_light_part)i);
 	/* "All on" only when every part is, Battery Level too: a new card,
 	 * Battery Level off, reads "5 on" (2026-11-21: "on the led settings
 	 * Battery level was off and it said all on") */
-	if ((on & LIGHTS_ALL) == LIGHTS_ALL) return T(S_LIGHTS_ALL_ON);
+	if (parts && on == parts) return T(S_LIGHTS_ALL_ON);
 	if (n == 0) return T(S_MENU_OFF_TITLE);
 	snprintf(buf, cap, TN(S_LIGHTS_SOME_ON, n), n);
 	return buf;

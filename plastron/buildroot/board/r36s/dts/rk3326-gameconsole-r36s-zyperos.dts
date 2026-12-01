@@ -9,7 +9,8 @@
  * scripts, the boot script's root= and ZyperOS find the system's card as
  * mmcblk0, as on the Pixel 2, so the two are swapped here. The other slot,
  * on sdio, is mmcblk1. (docs/devices/r36s.md, "The card")
- * And the headphone jack's line as the stock tree has it (below).
+ * And the headphone jack's line and the red and green light as the stock
+ * tree and firmware have them (below).
  */
 #include "rk3326-gameconsole-r36s.dts"
 
@@ -36,6 +37,30 @@
  */
 &{/rk817-sound} {
 	simple-audio-card,hp-det-gpios = <&gpio2 RK_PC6 GPIO_ACTIVE_LOW>;
+};
+
+/*
+ * The R36S's light: one GPIO, gpio2 PB5 (gpio 77), and a red and a green LED
+ * on it, red while the line is high and green while it is low, so it is
+ * always one or the other. As its own firmware drives it, by hand through
+ * sysfs: "Change LED to Red.sh" writes 1 to /sys/class/gpio/gpio77/value,
+ * "Change LED to Green.sh" 0, fix_power_led sets it at every start
+ * (351mp.service), and batt_life_warning.py flips it when the battery is
+ * low (batt_led.service). The tree its card boots (rk3326-rg351mp-linux.dtb)
+ * leaves the pin free for that and names it only as the BSP charger's
+ * bat_low_gpio; ROCKNIX's tree beside this one has no node for it.
+ * An LED here, "red:status", lit is red and dark is green. plastron's gauge
+ * drives it for MENU > Side Lights (package/gauge, lights_one; its board's
+ * etc/default/gauge, ONE_LIGHT). Green from the kernel's probe, as the gauge
+ * shows it with nothing to say (docs/devices/r36s.md, "The light").
+ */
+&leds {
+	red_green_led: led-1 {
+		color = <LED_COLOR_ID_RED>;
+		function = LED_FUNCTION_STATUS;
+		gpios = <&gpio2 RK_PB5 GPIO_ACTIVE_HIGH>;
+		default-state = "off";
+	};
 };
 
 /*

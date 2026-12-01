@@ -7,7 +7,7 @@
  * - its keys and its two sticks, its profile's table (src/device/
  *   r36s_input.h): the A cap BTN_EAST and the B cap BTN_SOUTH (the Pixel 2's
  *   the other way round), FN BTN_MODE, L2 and R2 plain keys (it has no
- *   battery lights for them to ask for), the left stick the d-pad, the right
+ *   light that can flash four levels for them), the left stick the d-pad, the right
  *   one its own four, their clicks L3 and R3;
  * - its headphone jack read as on the Pixel 2 (pixel2.c's RK_JACK): the
  *   line active low as the R36S's own device tree has it (plastron's

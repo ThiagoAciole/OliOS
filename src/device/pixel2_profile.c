@@ -8,6 +8,7 @@
 #include "profile.h"
 #include "pixel2_input.h"
 #include "pixel2_levels.h"   /* PX2_BATT_EMPTY_MV */
+#include "../sidelights.h"   /* LIGHTS_ALL */
 
 static const dev_button pixel2_buttons[] = {
 	{ IN_UP,     "UP",     DEV_CAP_DPAD,     DEV_ICON_NONE, 0 },
@@ -73,6 +74,8 @@ const device_profile device_profile_pixel2 = {
 	.link_cable = true,
 	.usb_shared_port = true,
 	.screen_colors = true,
+	/* Its four side lights show every part (DESIGN.md 11.27) */
+	.side_lights = LIGHTS_ALL,
 	.wifi = DEV_WIFI_ADAPTER,
 	.thermal_zones = pixel2_zones,
 	/* 3.45 V: 50 mV over its battery's 3.40 V design minimum (pixel2_levels.h) */

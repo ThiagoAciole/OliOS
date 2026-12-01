@@ -1985,7 +1985,7 @@ check-smartpro-board:
 	@sh tools/smartpro-board-check.sh
 
 # The R36S's plastron board holds what its own firmware proves: the headphone
-# jack's line as its stock tree has it, read by the launcher
+# jack's line and its light as its stock tree and firmware have them
 check-r36s-board:
 	@sh tools/r36s-board-check.sh
 

@@ -5,6 +5,7 @@
 #include "profile.h"
 #include "brick_input.h"
 #include "brick_buttons.h"
+#include "../sidelights.h"   /* LIGHTS_ALL */
 
 /* Its core options (src/device/brick_coreopts.c), linked in its build alone */
 extern const dev_default dev_coreopts_brick[];
@@ -70,6 +71,8 @@ const device_profile device_profile_brick = {
 	/* The A133's TCON has a gamma table, set through /dev/disp
 	 * (src/panelgamma_sunxi.h), and its display engine a saturation */
 	.screen_colors = true,
+	/* Its LEDs as the Pixel 2's four lights show every part (DESIGN.md 11.27) */
+	.side_lights = LIGHTS_ALL,
 	.wifi = DEV_WIFI_BUILTIN,
 	.thermal_zones = brick_zones,
 	/* 3.40 V, a careful guess, nothing measured: no cutoff is set or named
