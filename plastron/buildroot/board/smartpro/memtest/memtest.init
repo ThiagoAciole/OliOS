@@ -2,8 +2,10 @@
 # The Smart Pro memory test card's step (board/smartpro/memtest), a
 # diagnostic, never in a release: for a Smart Pro whose first start's copy
 # fails with "SQUASHFS error: lz4 decompression failed", on cards that work
-# in another Smart Pro. It measures and fixes nothing: the DRAM's settings
-# are the card's own (u-boot patch 0001's TPR11 and TPR12).
+# in another Smart Pro, and on a Smart Pro whose memtester failed as it
+# warmed up. It measures and fixes nothing: the DRAM's DX delays are what
+# the boot loader's scan found (u-boot patch 0002), and the report says
+# them (the device tree's /dram, as the start script's "dram:" line).
 #
 # From inittab, after /etc/init.d/brick (the boot partition at /boot, the
 # watchdog fed) and before /etc/init.d/datapart and the first start's copy,
@@ -14,7 +16,9 @@
 #      page cache dropped before each read, each read's sha256. Two reads
 #      that differ are data that changed between the card and the CPU.
 #   2. memtester (Buildroot's package) on MEMTEST_SIZE of locked RAM, one
-#      pass at a time, up to MEMTEST_PASSES. Its tests that take a pass past
+#      pass at a time, as many as end by MEMTEST_END_S: errors came in the
+#      second and third 50 s passes as a unit warmed (2026-12-01), so more,
+#      shorter passes over a longer time. Its tests that take a pass past
 #      the watch's 5 minutes are left out (MEMTESTER_TEST_MASK: no Block
 #      Sequential, Bit Spread, Bit Flip, Walking Ones and Zeroes). A pass
 #      starts only while the one before says it ends by MEMTEST_END_S since
@@ -31,9 +35,12 @@ start) ;;
 *) exit 0 ;;
 esac
 
-MEMTEST_SIZE=256M
-MEMTEST_PASSES=3
-MEMTEST_END_S=210
+# 128 MB, a pass about 25 s; the copy and the launcher's start after it
+# took 58 s on a first start (2026-12-01), so 225 s leaves the launcher
+# inside stagemarks' 300 s watch
+MEMTEST_SIZE=128M
+MEMTEST_PASSES=10
+MEMTEST_END_S=225
 # memtester 4.7.1's tests[] bits: 0-8 Random Value to Solid Bits, 10
 # Checkerboard, 15 8-bit Writes, 16 16-bit Writes (Stuck Address always runs)
 MEMTEST_MASK=0x185ff
@@ -69,6 +76,15 @@ log "ZyperOS $(cat /usr/share/zyperos/card/ZyperOS/VERSION 2>/dev/null) memory t
 log "started at $(up) s since the kernel started, clock $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 log "kernel: $(cat /proc/cmdline)"
 log "RAM: $(sed -n 's/^MemTotal: *//p' /proc/meminfo) total, $(sed -n 's/^MemAvailable: *//p' /proc/meminfo) available"
+# The DRAM's clock and DX delays this start runs with, from the boot loader's
+# /dram node (one big-endian cell each), as /etc/init.d/brick's dram_values
+D=/proc/device-tree/dram
+cell() { od -An -tx1 "$1" | tr -d ' \n'; }
+if [ -r $D/dram_clk ] && [ -r $D/dram_tpr11 ] && [ -r $D/dram_tpr12 ]; then
+	log "dram: $(printf %d "0x$(cell $D/dram_clk)") MHz, dram_tpr11 0x$(cell $D/dram_tpr11), dram_tpr12 0x$(cell $D/dram_tpr12)"
+else
+	log "dram: no /dram values from the boot loader"
+fi
 log "result: RUNNING (a file that still says RUNNING is a start that stopped here)"
 publish
 
@@ -115,7 +131,7 @@ while [ $passes -lt $MEMTEST_PASSES ]; do
 		break
 	fi
 	passes=$((passes + 1))
-	say "Memory test: pass $passes of $MEMTEST_PASSES"
+	say "Memory test: pass $passes, until ${MEMTEST_END_S} s"
 	log "pass $passes: memtester $MEMTEST_SIZE 1, MEMTESTER_TEST_MASK=$MEMTEST_MASK, from $now s"
 	# Its failures (stderr) through awk, the first 200 kept and all counted;
 	# its progress (stdout), which backspaces over itself, to a file; its exit
@@ -179,7 +195,7 @@ log "result: $result, at $(up) s, clock $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 publish
 mark "memtest end: $result"
 case $result in
-PASS) say "Memory test: passed, $passes of $MEMTEST_PASSES passes, card reads the same" ;;
+PASS) say "Memory test: passed, $passes passes, card reads the same" ;;
 ERROR*) say "Memory test: could not run. Send zy-memtest.txt" ;;
 *) say "Memory test: FAILED. Send zy-memtest.txt" ;;
 esac
