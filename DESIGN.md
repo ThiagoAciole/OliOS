@@ -1652,6 +1652,21 @@ to the new rung nearest its light. The player's Screen Colors (11.42) go in
 the same table, on every rung. *(Discord, 1.0.6: "one or two dimmer
 steps"; Tarik, 2026-11-15, after a 20 kHz backlight went black under 17.)*
 
+On the R36S (src/device/r36s_levels.h) the twenty volume steps are the
+Pixel 2's 1.8 dB a press, but under a lower top: its speaker plays on the
+codec's headphone output through an amplifier of its own, louder for the
+same value than the Pixel 2's. Step 20 is attenuation 24 (-9 dB), the step
+15 of the Pixel 2's window where distortion began on Tarik's R36S, and step
+1 is 34 dB under it. Its volume boost has four cells, not six, so the top
+and every cell reach exactly the old window's first cell past 20 (+3 dB)
+and no further. On the jack the steps are the Pixel 2's EarPods window with
+its top at -6.75 dB, the stock firmware's own ceiling on that register,
+which no R36S step passes. Its brightness is the Pixel 2's rungs. *(Tarik,
+2026-11-30, on his R36S V21: "i started seeing distortions on level 15. so i
+would have regular volume go up to the 15 db level, and boost go up to what
+we have in 21"; "brightness looks good". moroboshi69 on his V21 put the
+safe top lower, at step 10.)*
+
 **The boost past the top** (src/boost.h, src/levels.c). Some films and
 games are quiet even at volume 20, and the top rung of brightness is already
 the backlight's own maximum. At the top, the up key held **hold-boost** (1 s)
@@ -1686,13 +1701,14 @@ beside the level (`volume_boost`, `brightness_boost`), so it is there at the
 next start. A plug going in or out closes the volume boost: the new output
 starts at the top without it.
 
-- **Volume:** six cells of 3 dB, up to +18 dB (2 dB and +12 dB until 2026-11-20: "make each step a little higher db boost"), a bit more than a step under
-  the top (1.8 dB on the Pixel 2's speaker, 2.3 on the Brick). The gain is software,
+- **Volume:** six cells of 3 dB, up to +18 dB (2 dB and +12 dB until 2026-11-20: "make each step a little higher db boost"; four cells, +12 dB, on the R36S, its profile's `boost_vol_cells`), a bit more than a step under
+  the top (1.8 dB on the Pixel 2's and the R36S's speaker, 2.3 on the Brick). The gain is software,
   in src/eqdsp.h after the equalizer's bands, moving over 20 ms, with a
   limiter that keeps every peak under -1 dB of full scale (down at once, back
   over 100 ms, both channels together): a quiet film gets louder, a loud one
   only flatter, and the speaker never gets more than a loud game gives it at
-  20. That is cells 1 to 3, to the sample. Cells 4 to 6 compress harder: a
+  20 (on the R36S, under the old window's step 15, where its distortion
+  began; `check-r36s-levels`). That is cells 1 to 3, to the sample. Cells 4 to 6 compress harder: a
   compressor (stereo-linked, a soft knee, a 5 ms attack and a 300 ms
   release) and a soft clip into the same ceiling come between the gain and
   the limiter, each harder a cell (src/eqdsp.h's EQ_COMP_TAB), so a loud game

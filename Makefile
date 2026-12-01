@@ -736,7 +736,7 @@ check-battempty: build-native/battempty-check
 	@./build-native/battempty-check
 
 build-native/battempty-check: tools/battempty-check.c src/battempty.c src/battempty.h src/status.h \
-                              src/device/pixel2_levels.h FORCE
+                              src/device/pixel2_levels.h src/device/rk817_levels.h FORCE
 	@mkdir -p build-native
 	$(CC) -std=gnu11 -Wall -Wextra -Werror -O1 -g \
 	      -o $@ tools/battempty-check.c src/battempty.c
@@ -836,7 +836,7 @@ check-pkkeys: build-native/pkkeys-check
 	@./build-native/pkkeys-check
 
 build-native/pkkeys-check: tools/pkkeys-check.c tools/pkkeys.c tools/pkkeys.h src/keyrepeat.h \
-                           src/device/pixel2_levels.h src/audioout.c src/audioout.h \
+                           src/device/pixel2_levels.h src/device/rk817_levels.h src/audioout.c src/audioout.h \
                            src/boost.h src/osdbar.h src/design.h src/eqdsp.h \
                            tools/pkhot.c tools/pkhot.h diatom/src/chord.c diatom/src/chord.h \
                            tools/pkkbd.c tools/pkkbd.h tools/pkshot.c tools/pkshot.h src/p8draw.c src/p8draw.h \
@@ -1988,6 +1988,19 @@ check-smartpro-board:
 # jack's line and its light as its stock tree and firmware have them
 check-r36s-board:
 	@sh tools/r36s-board-check.sh
+
+# The R36S's volume and brightness steps and the boost past their top
+# (src/device/r36s_levels.h). Plain C, no device.
+check-r36s-levels: build-native/r36s-levels-check
+	@./build-native/r36s-levels-check
+
+build-native/r36s-levels-check: tools/r36s-levels-check.c src/device/r36s_levels.h src/device/rk817_levels.h \
+                                src/device/pixel2_levels.h src/audioout.c src/audioout.h src/device/r36s_profile.c \
+                                src/boost.h src/eqdsp.h diatom/port/r36s.c src/device/r36s.c \
+                                $(I18N_SRC) FORCE
+	@mkdir -p build-native
+	$(CC) -std=gnu11 -Wall -Wextra -Werror -D_GNU_SOURCE -O1 -g \
+	      -o $@ tools/r36s-levels-check.c src/audioout.c $(I18N_SRC) -lm
 
 # The log pack's hardware report (src/hwreport.c): its lines from a device's
 # facts, and the readers of the kernel's text they come from

@@ -54,6 +54,16 @@
 #ifndef RK_DMC
 #define RK_DMC 1
 #endif
+/* Whether the handheld brings its own volume windows (RK_LEVELS 1:
+ * SPK_ATT_TOP, SPK_ATT_BOTTOM, HP_ATT_TOP, HP_ATT_BOTTOM) and boost cells
+ * (RK_BOOST_VOL_CELLS), the launcher's for it (the R36S's in port/r36s.c,
+ * ZyperOS's src/device/r36s_levels.h). The Pixel 2's below. */
+#ifndef RK_LEVELS
+#define RK_LEVELS 0
+#endif
+#ifndef RK_BOOST_VOL_CELLS
+#define RK_BOOST_VOL_CELLS 0   /* every handheld's own */
+#endif
 
 #include <SDL.h>
 
@@ -249,10 +259,12 @@ struct dm_ctl_elem_value {
  * gives: a level that crosses the socket has to mean the same thing on both.
  * Change one, change the other. */
 #define GAIN_RAW_MAX    255
+#if !RK_LEVELS
 #define SPK_ATT_TOP     0
 #define SPK_ATT_BOTTOM  97   /* 87 until 1.0.6: two old steps under the old floor */
 #define HP_ATT_TOP      11
 #define HP_ATT_BOTTOM   188
+#endif
 
 /* A USB-C DAC's volume: "USB Playback Volume" on the codec's card, a software
  * volume that plastron's ALSA config puts in front of the DAC (its pcm.usb),
@@ -1604,6 +1616,8 @@ bool diatom_port_level_plugged(void)
 {
 	return __atomic_exchange_n(&g_jack_moved, false, __ATOMIC_RELAXED);
 }
+
+int diatom_port_level_boost_cells(void) { return RK_BOOST_VOL_CELLS; }
 
 /* On-Screen Stats' host side (port/hud_host.h), on the Pixel 2's sensors */
 #define HUD_ZONE_A       "soc-thermal"

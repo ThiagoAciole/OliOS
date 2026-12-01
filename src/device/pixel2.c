@@ -63,6 +63,12 @@
 #ifndef RK_DC_ONLINE
 #define RK_DC_ONLINE     NULL
 #endif
+/* Its levels' numbers: the windows of the codec's volume on the speaker and
+ * the jack, and the backlight's rungs (the R36S's src/device/r36s_levels.h).
+ * The Pixel 2's here. */
+#ifndef RK_LEVELS_H
+#define RK_LEVELS_H      "pixel2_levels.h"
+#endif
 
 #include <dirent.h>
 #include <errno.h>
@@ -1083,10 +1089,11 @@ struct px_ctl_tlv {
 
 /* The levels' numbers - the codec's windows, the DAC's, the backlight's
  * rungs - and why each is what it is: src/device/pixel2_levels.h, shared with
- * tools/portkeys.c, which keeps these keys while a port runs. */
-#include "pixel2_levels.h"
+ * tools/portkeys.c, which keeps these keys while a port runs, or the one
+ * RK_LEVELS_H names (above) */
+#include RK_LEVELS_H
 #include "pixel2_backlight.h"
-_Static_assert(VOL_MAX == PLAT_VOL_MAX, "pixel2_levels.h vs PLAT_VOL_MAX");
+_Static_assert(VOL_MAX == PLAT_VOL_MAX, "the levels header vs PLAT_VOL_MAX");
 _Static_assert(BRIGHT_MAX == PLAT_BRIGHT_MAX, "bright_ladder vs PLAT_BRIGHT_MAX");
 
 /* The backlight's files, its level kept while off, and the lock the
@@ -1449,7 +1456,10 @@ void plat_settings_init(void)
 	/* A position kept before 1.0.6 is on the old ladder, 17 at the bottom:
 	 * moved once to the new rung nearest its light, or every player would
 	 * start 1.0.6 two rungs darker, under the floor. "brightness_ladder" says
-	 * the kept position is on this one, so it moves only the once. */
+	 * the kept position is on this one, so it moves only the once. Only
+	 * where the levels header has 1.0.5's ladder (LADDER_105): a handheld
+	 * that never ran 1.0.5 has none. */
+#ifdef LADDER_105
 	if (db_get_int(db_dev(), "brightness_ladder", 0) < 2) {
 		if (b >= 0) {
 			int to = px2_bright_from_105(b);
@@ -1462,6 +1472,7 @@ void plat_settings_init(void)
 		}
 		db_set_int(db_dev(), "brightness_ladder", 2);
 	}
+#endif
 	/* 0 is a launcher stopped with the light off (plat_backlight), no rung */
 	if (b < 0 && (raw = read_int(BACKLIGHT)) > 0) {
 		int i;

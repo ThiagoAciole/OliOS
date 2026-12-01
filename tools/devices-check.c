@@ -275,7 +275,8 @@ static void answers(void)
 		snprintf(what, sizeof what, "%s: the platform answers from its profile", ids[i]);
 		ck(plat_has_bluetooth() == p->bluetooth && plat_gpu_shaders() == p->gpu_shaders &&
 		   plat_gpu_frames() == p->gpu_frames &&
-		   plat_speaker_mono() == p->speaker_mono && plat_player2() == p->player2 &&
+		   plat_speaker_mono() == p->speaker_mono && plat_boost_vol_cells() == p->boost_vol_cells &&
+		   plat_player2() == p->player2 &&
 		   plat_link_wifi() == p->link_wifi && plat_link_cable() == p->link_cable &&
 		   plat_has_mute_switch() == p->mute_switch &&
 		   plat_brightness_on_volume() == (p->chords.bright == DEV_BRIGHT_MENU_VOL) &&

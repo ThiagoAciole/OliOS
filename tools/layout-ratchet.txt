@@ -5,7 +5,9 @@
 1 canvas.h
 3 cardart.h
 1 device/brick.c
-3 device/pixel2_levels.h
+1 device/pixel2_levels.h
+2 device/r36s_levels.h
+2 device/rk817_levels.h
 2 dl_screen.c
 1 ds/glyph.c
 4 emptyhome.h

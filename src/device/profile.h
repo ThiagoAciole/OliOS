@@ -117,6 +117,12 @@ typedef struct device_profile {
 	 * (SET_HW_RENDER): the Dreamcast's, the N64's, the PSP's, Saturn's */
 	bool gpu_frames;
 	bool speaker_mono;       /* one built-in speaker */
+	/* The volume boost's cells past the top (src/boost.h, DESIGN.md 11.6),
+	 * each BOOST_DB_CELL dB; 0 for BOOST_VOL_CELLS, every handheld's six.
+	 * Fewer where the top and the cells together would pass what its
+	 * speaker was heard to take (the R36S's four, src/device/
+	 * r36s_levels.h) */
+	int boost_vol_cells;
 	/* A side switch that mutes every output (the Brick's, gpio243): the top
 	 * bar's muted speaker and the volume bar's Muted follow it. The Smart
 	 * Pro has none, though the pin is exported on its system too */
@@ -254,6 +260,8 @@ bool plat_gpu_frames(void);
  * the Brick has two: Audio Channels' Auto is mono there and stereo on
  * everything else (src/audioout.h). */
 bool plat_speaker_mono(void);
+/* The profile's boost_vol_cells, 0 for every handheld's own */
+int plat_boost_vol_cells(void);
 /* Whether the handheld has a mute switch (the profile's mute_switch): the
  * Brick's side switch. Where it has none the switch is never read. */
 bool plat_has_mute_switch(void);

@@ -513,6 +513,12 @@ void diatom_port_level_look(const osdbar_look *look);
  * this is all there is past it. A port with no table ignores it. */
 void diatom_port_level_lift(int lift);
 
+/* The volume boost's cells past the top on this handheld, each BOOST_DB_CELL
+ * dB: 0 for every handheld's own (BOOST_VOL_CELLS), fewer where the host's
+ * profile says so (ZyperOS's boost_vol_cells, the R36S's four), so a game
+ * opens as many as the launcher does. */
+int diatom_port_level_boost_cells(void);
+
 /* True once after the headphone jack's plug went in or out under a game: a
  * change the port saw on its own poll, not its first look after a handover.
  * The host closes the volume boost then, so the new output starts at the top

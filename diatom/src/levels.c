@@ -24,6 +24,15 @@ static int g_pos[DIATOM_LEVEL_COUNT] = { -1, -1 };
  * start, which is what the sound and the table start at. A game is a place
  * where both open (BOOST_OPEN). */
 static const int BOOST_CELLS[DIATOM_LEVEL_COUNT] = { BOOST_VOL_CELLS, BOOST_BRIGHT_CELLS };
+
+/* The cells past the top of `kind`: the port's volume cells where it has
+ * fewer (diatom_port_level_boost_cells), every handheld's otherwise */
+static int boost_cells(diatom_level_kind kind)
+{
+	const int n = kind == DIATOM_LEVEL_VOLUME ? diatom_port_level_boost_cells() : 0;
+
+	return n > 0 && n < BOOST_CELLS[kind] ? n : BOOST_CELLS[kind];
+}
 static const int BAR_KIND[DIATOM_LEVEL_COUNT]    = { OSDBAR_VOLUME, OSDBAR_BRIGHT };
 static const uint32_t UP_KEY[DIATOM_LEVEL_COUNT] = {
 	DIATOM_LEVEL_KEY_VOLUME_UP, DIATOM_LEVEL_KEY_BRIGHTNESS_UP
@@ -113,7 +122,7 @@ static bool boost_sync(diatom_level_kind kind)
 
 	if (positions <= 1 || position(kind) < 0) return false;
 	if (!g_boost[kind].ready || b->max != positions - 1) {
-		boost_init(b, g_pos[kind], positions - 1, BOOST_CELLS[kind], 0);
+		boost_init(b, g_pos[kind], positions - 1, boost_cells(kind), 0);
 		g_boost[kind].ready = true;
 	} else if (b->level != g_pos[kind]) {
 		boost_set_level(b, g_pos[kind]);

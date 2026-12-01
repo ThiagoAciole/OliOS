@@ -74,6 +74,8 @@ void plat_volume_nudge(int delta) { vol = clampi(vol + delta, 0, PLAT_VOL_MAX); 
 void plat_brightness_nudge(int delta) { bri = clampi(bri + delta, 0, PLAT_BRIGHT_MAX); }
 void plat_osd_show(int kind, int val, int max) { (void)kind; (void)val; (void)max; }
 void plat_brightness_lift(int l) { lift = l; }
+static int vol_cells;              /* the profile's boost_vol_cells, 0 every handheld's */
+int  plat_boost_vol_cells(void) { return vol_cells; }
 bool plat_rumble_buzz(float scale, int ms) { (void)scale; (void)ms; buzzes++; return true; }
 
 static int db_one;
@@ -281,6 +283,24 @@ int main(void)
 	ck(mp4_gain == 2 * BOOST_DB_CELL, "the brightness's is Diatom's own: MP4 not told");
 	levels_from_game(OSDBAR_VOLUME, PLAT_VOL_MAX, 2);
 	ck(kept_boost[0] == 2 && mp4_gain == 2 * BOOST_DB_CELL && port_gain == 2 * BOOST_DB_CELL, "the end hands the two back: kept, the same gain");
+
+	/* A profile with four volume cells (the R36S's): four open and no more,
+	 * six kept from before come back as four, a game's six reach MP4 as
+	 * four, and the brightness keeps its three */
+	vol_cells = 4;
+	heard = true;
+	start(PLAT_VOL_MAX, 6);
+	ck(levels_boost(OSDBAR_VOLUME) == 4 && mp4_gain == 4 * BOOST_DB_CELL,
+	   "four cells: six kept come back as four, MP4 at 12 dB");
+	for (int i = 0; i < 4; i++) press(IN_VOLUP, BOOST_OPEN);
+	ck(levels_boost(OSDBAR_VOLUME) == 4 && mp4_gain == 4 * BOOST_DB_CELL, "four cells: VOL+ on four fills no fifth");
+	levels_look(OSDBAR_VOLUME, &l);
+	ck(l.ncells == 4, "four cells: the bar draws four");
+	levels_game_boost(OSDBAR_VOLUME, 6);
+	ck(mp4_gain == 4 * BOOST_DB_CELL, "four cells: a game's six reach MP4 as four");
+	levels_look(OSDBAR_BRIGHT, &l);
+	ck(l.ncells == BOOST_BRIGHT_CELLS || l.ncells == 0, "four cells: the brightness's own three");
+	vol_cells = 0;
 
 	if (fails) { printf("levels: %d FAILED\n", fails); return 1; }
 	printf("levels: ok\n");

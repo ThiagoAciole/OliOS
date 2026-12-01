@@ -22,7 +22,16 @@ static struct {
 } L = { .db_told = -1 };
 
 static const char *const KEEP[2] = { "volume_boost", "brightness_boost" };
-static const int CELLS[2] = { BOOST_VOL_CELLS, BOOST_BRIGHT_CELLS };
+/* The cells past each top: the brightness's every handheld's, the volume's
+ * the profile's where it has fewer (plat_boost_vol_cells, the R36S's four) */
+static int cells_of(int k)
+{
+	int n;
+
+	if (k != 0) return BOOST_BRIGHT_CELLS;
+	n = plat_boost_vol_cells();
+	return n > 0 && n < BOOST_VOL_CELLS ? n : BOOST_VOL_CELLS;
+}
 
 static int k_of(int kind) { return kind == OSDBAR_VOLUME ? 0 : kind == OSDBAR_BRIGHT ? 1 : -1; }
 static int kind_of(int k) { return k == 0 ? OSDBAR_VOLUME : OSDBAR_BRIGHT; }
@@ -75,7 +84,7 @@ void levels_init(void)
 	for (k = 0; k < 2; k++) {
 		int lv = device_level(k);
 
-		boost_init(&L.bar[k], lv < 0 ? device_max(k) : lv, device_max(k), CELLS[k],
+		boost_init(&L.bar[k], lv < 0 ? device_max(k) : lv, device_max(k), cells_of(k),
 		           db_get_int(db_dev(), KEEP[k], 0));
 		levels_apply(k);
 	}
@@ -135,7 +144,7 @@ void levels_game_boost(int kind, int boost)
 {
 	if (k_of(kind) != 0) return;
 	if (boost < 0) boost = 0;
-	if (boost > BOOST_VOL_CELLS) boost = BOOST_VOL_CELLS;
+	if (boost > cells_of(0)) boost = cells_of(0);
 	mp4c_gain(boost * BOOST_DB_CELL);
 }
 
@@ -258,5 +267,5 @@ void levels_shot(int kind, int level, int cells)
 	levels_ensure();
 	L.frozen = true;
 	L.where = BOOST_OPEN;
-	boost_init(&L.bar[k], level, L.bar[k].max, CELLS[k], cells);
+	boost_init(&L.bar[k], level, L.bar[k].max, cells_of(k), cells);
 }

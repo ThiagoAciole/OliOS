@@ -3327,6 +3327,8 @@ bool diatom_port_level_plugged(void)
 	return __atomic_exchange_n(&g_jack_moved, false, __ATOMIC_RELAXED);
 }
 
+int diatom_port_level_boost_cells(void) { return 0; }   /* every handheld's own */
+
 void diatom_port_power_hold(bool on, unsigned ms, unsigned at, bool done)
 {
 	ds_theme colors;

@@ -19,6 +19,7 @@
  * both sticks and both clicks. */
 #include "profile.h"
 #include "r36s_input.h"
+#include "r36s_levels.h"     /* R36S_BOOST_VOL_CELLS */
 #include "../sidelights.h"   /* LP_BAR ... */
 
 /* Its core options (src/device/r36s_coreopts.c), linked in its build alone */
@@ -91,6 +92,9 @@ const device_profile device_profile_r36s = {
 	.gpu_frames = true,
 	.coreopts = dev_coreopts_r36s,
 	.speaker_mono = true,   /* one speaker, between the d-pad and A B X Y */
+	/* Four of the boost's 3 dB cells: 12 dB over its top is test.7's first
+	 * cell, as far as Tarik asked for (r36s_levels.h) */
+	.boost_vol_cells = R36S_BOOST_VOL_CELLS,
 	/* None: ROCKNIX's R36S joypad sets no rumble and its tree has no
 	 * pwm-vibrator */
 	.rumble = false,

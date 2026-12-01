@@ -21,7 +21,11 @@
  *   charger in) and the RK817's plug-in bit does not follow. plastron's tree
  *   makes that line a gpio-charger, dc-charger, whose online is the cable
  *   (RK_DC_ONLINE): for the status bar's charging, the charging screen and
- *   the power-off onto it (docs/devices/r36s.md, "Charging").
+ *   the power-off onto it (docs/devices/r36s.md, "Charging");
+ * - its levels (RK_LEVELS_H, src/device/r36s_levels.h): the volume's windows
+ *   for a speaker on the headphone output through an amplifier of its own,
+ *   the top where distortion began on Tarik's V21; its profile's four boost
+ *   cells come from there too.
  *
  * Its panel scans 640x480 as it is seen, so pixel2.c's turn, which follows
  * the panel's mode, is none here. Nothing in this file was run on an R36S
@@ -29,6 +33,7 @@
  * one says; docs/devices/r36s.md, "For a tester"). */
 #define RK_ID            "r36s"
 #define RK_DC_ONLINE     "/sys/class/power_supply/dc-charger/online"
+#define RK_LEVELS_H      "r36s_levels.h"
 
 #include "pixel2.c"
 
