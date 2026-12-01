@@ -1916,11 +1916,12 @@ static const float SP_GRILLE_X[2] = { -56.2f, 56.4f };
 #define SP_DOT_R    0.35f
 /* The keys on the top edge, as bands across its depth: L and R toward the
  * front, L2 and R2 behind them, POWER, the port and the volume keys in the
- * middle; a press takes a top this far down */
+ * middle; a press takes a top this far down. L2 and R2 are triggers: they
+ * reach 2.8 past the back, as TrimUI's six-view product image shows them */
 #define SP_ROW_Y0   -5.4f
 #define SP_ROW_Y1   0.1f
 #define SP_REAR_Y0  2.7f
-#define SP_REAR_Y1  SP_BACK
+#define SP_REAR_Y1  (SP_BACK + 2.8f)
 #define SP_MID_Y0   -3.8f
 #define SP_MID_Y1   1.0f
 #define SP_KEY_PRESS 0.6f

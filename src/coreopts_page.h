@@ -43,8 +43,10 @@ int coreopts_ui_count(const coreopts_ui *ui);
 /* Left / Right cycles the value at `sel` and saves. True if handled. */
 bool coreopts_ui_key(coreopts_ui *ui, in_button key, int sel);
 
-/* Open as a full page over the paused game (`bg`). */
-void coreopts_page(app *a, const char *tag, const char *core, SDL_Texture *bg);
+/* Open as a full page over the paused game (`bg`). True when X closed it:
+ * X is Quit from the page as from the in-game menu's rows, and the caller,
+ * the menu, quits the game as its Quit row does. */
+bool coreopts_page(app *a, const char *tag, const char *core, SDL_Texture *bg);
 
 /* Host shot: Core Settings drawn as the in-game page, definitions from the
  * userdata cache fixture (tools/i18n-shots.py), focus on `row`. */

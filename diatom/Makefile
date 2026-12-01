@@ -201,9 +201,9 @@ $(LOADPIC_TEST): test/loadpic_test.c src/loadpic.c src/loadpic.h
 # The loading picture end to end (test/loading.py): a stub core whose load
 # takes longer than the hold asks for the picture, a stand-in launcher writes
 # it, the frames reach the desk's frame file, and the game's first frame
-# follows; a load inside the hold asks for nothing and its first frame comes
-# no later than with no picture asked for at all. And a resume's, RESUMING
-# before a LOAD.
+# follows; a load inside the hold has its LOADING before its RUNNING and no
+# picture work past it (the log says none was done, counted, not timed). And
+# a resume's, RESUMING before a LOAD.
 check-loading: all stub
 	@python3 test/loading.py $(BIN) $(STUB)
 
@@ -413,7 +413,7 @@ check-bounds: $(BOUNDS_TEST)
 $(BOUNDS_TEST): test/bounds_test.c src/zip.c src/proto.c src/diatom.h
 	@mkdir -p $(BUILD)
 	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O1 -g $(BOUNDS_SAN) \
-	      -Iinclude -Isrc $(LZMA_CFLAGS) -o $@ test/bounds_test.c src/zip.c src/proto.c -lz $(LZMA_LIBS)
+	      -Iinclude -Isrc $(LZMA_CFLAGS) -o $@ test/bounds_test.c src/zip.c src/proto.c -lz $(LZMA_LIBS) -lpthread
 
 # Zipped games by each method a zip tool offers (src/zip.c): stored, Deflate
 # and LZMA read whole, bzip2 refused rather than its readme handed over.

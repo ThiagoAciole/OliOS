@@ -1544,6 +1544,10 @@ static void show_black(void)
  * the write, but not when, so they could not tell a light that never went
  * off from one a press lit again. The watchdog calls this from its own
  * thread, hence the lock (backlight_mx, above). */
+static long ram_switches(void);
+static void clocks_line(bool dark);
+static bool ram_for_sound;   /* the DDR held for the launcher's sound (plat_sound_clocks) */
+
 void plat_backlight(bool on, const char *why)
 {
 	bool lit;
@@ -1557,6 +1561,29 @@ void plat_backlight(bool on, const char *why)
 	pthread_mutex_lock(&backlight_mx);
 	px2bl_set(&backlight, on, why, backlight_ms(), stderr);
 	pthread_mutex_unlock(&backlight_mx);
+	if (on != lit) clocks_line(!on);
+}
+
+/* The clocks as the light goes off and comes on again, for a crackle on a
+ * USB DAC that comes back more often while MP4's lock is dark (r00zxx,
+ * 1.1.1-rc.7, after plat_sound_clocks held the DDR for the launcher's sound).
+ * Both locks follow that rule in the dark (aout_apply, mp4_screen_poll, each
+ * pass), so the DDR should not switch there; the one thing the dark changes
+ * is that nothing is drawn and MP4's bars stop, so the CPU, under plastron's
+ * ondemand (S01governor), falls to its lowest step. A dark spell's two lines
+ * say which moved: the DDR's switches, the CPU's clock and its switches. */
+#define CPUFREQ "/sys/devices/system/cpu/cpu0/cpufreq/"
+
+static void clocks_line(bool dark)
+{
+	char buf[32];
+	long cpu_switches = file_head(CPUFREQ "stats/total_trans", buf, sizeof buf) > 0
+	                    ? strtol(buf, NULL, 10) : -1;
+	int cpu = read_int(CPUFREQ "scaling_cur_freq");
+
+	fprintf(stderr, "clocks: %s, %ld DDR switches so far, the CPU at %d MHz, %ld CPU switches "
+	        "so far, the DDR %s for sound on a USB DAC\n", dark ? "dark" : "lit", ram_switches(),
+	        cpu > 0 ? cpu / 1000 : -1, cpu_switches, ram_for_sound ? "held" : "not held");
 }
 
 void plat_backlight_dim(bool dim)
@@ -2366,7 +2393,7 @@ static const char RAM_SLOW[] = "328000000", RAM_FULL[] = "0";
 
 /* What the ceiling is made of: the screen still (plat_ram_idle) and the
  * launcher's sound on a USB DAC (plat_sound_clocks, below) */
-static bool ram_still, ram_for_sound;
+static bool ram_still;
 
 static void ram_apply(void)
 {

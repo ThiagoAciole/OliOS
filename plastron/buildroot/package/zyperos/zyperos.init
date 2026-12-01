@@ -409,6 +409,10 @@ stop() {
 	# that ended some other way: the session's marker, on a board whose
 	# crashlog makes one (its /etc/default/crashlog's SESSION), goes too
 	rm -f "$ZYSTART" "$ZYSESSION"
+	# And the launcher's heartbeat, which launch.sh, stopped first above, no
+	# longer takes away: the shutdown's wait is not the launcher's (plastron's
+	# hwdog stops the chip's watchdog at its TERM, just after)
+	rm -f /run/zyperos-heartbeat
 }
 
 case "$1" in

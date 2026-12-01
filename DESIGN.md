@@ -818,11 +818,28 @@ the volume keys and the mute switch set them too.
 
 They play on the speaker, the headphone jack and a USB-C DAC, through the
 same shared output MP4 and Diatom use, in every screen the launcher draws,
-the in-game menu over a paused game included. With a Bluetooth headset as
-the output they are off: its A2DP stream is held by one player at a time,
-and its fifth of a second of delay would put every tick after the press it
-answers. *(This document's call.)* They follow Audio Channels: mono on one
-side plays them on that side only.
+the in-game menu over a paused game included. **On a Bluetooth headset they
+play too, and the menu music with them**, on the launcher's own screens. A
+headset's A2DP stream is one program's at a time (bluealsa 3.1), so it is
+handed between them (`aout_headset_holder`, src/audioout.h): MP4 while it
+is heard, a game from its launch until the shelf, its in-game menu
+included, and the launcher on its own screens, which opens it once and
+mixes the two into it (src/pcm_share.h). Whoever has it lets go before the
+next one opens it. Before a game or MP4, the launcher lets the press that
+starts it finish (60 ms; A's accept is 55), fades to silence over 10 ms,
+writes a buffer of that silence so the fade is heard whole, and closes, all
+before Diatom or MP4 is told. Back on the shelf, Diatom's answer that it
+closed the headset, and MP4's, come before the launcher opens it. So over a
+game, its menu included, and while MP4 plays, they are not heard on a
+headset, and on one every tick comes after the headset's own delay. The
+volume keys set them there as the rest, through the headset's own volume,
+and the Brick's mute switch cuts them there too, the launcher's mix ramping
+to silence and back over 10 ms. *(Tarik, 2026-11-30: "let's have sounds on
+bluetooth. delay is negligible", after a tester heard games but no menu
+music and no menu sounds on a headset, on a Smart Pro and a Brick. Until
+then they were off on a headset, this document's call, for its delay and
+its one player at a time.)* They follow Audio Channels: mono on one side
+plays them on that side only.
 
 There are three **voices** of the same seven sounds, each sound a WAV that
 `tools/gensounds.py` synthesizes from the tones below (`make sounds`): Wood,
@@ -1396,9 +1413,9 @@ always more.
 **A question with two answers** *(my picks in the confirm panels lab,
 2026-11-22, `~/Documents/ZyperOS/labs/confirm-panels-lab.html`: "Our UI has
 to be flawless and consistent")*. Every question the launcher asks with two
-answers is one panel, 40 of them in one table (`src/confirmq.h`): Delete
+answers is one panel, 42 of them in one table (`src/confirmq.h`): Delete
 Game, Wi-Fi's and Bluetooth's Forget, Storage's, Downloads', Reset, the USB
-offer. A
+offer, Update Channel's Switch to Test. A
 question with three answers or more stays as it is (11.18, 11.36).
 
 - **The heading is the action** ("Delete Game", "Forget Network", "Reset
@@ -1499,7 +1516,7 @@ where it was.)*
 | **Display** | Appearance, Theme, Home Screen, System Order, Home Systems, Game Names (11.71), Battery Icon, Screensaver, Shader and Strength (ZyperOS's own screens', 11.50; not on the Smart Pro), Screen Colors, Night Mode (its page: Night Mode, Night Warmth, Night From, Until) |
 | **Sound** | Audio Output, Audio Channels, Equalizer (11.60), UI Sounds, Menu Music, Rumble (a handheld with a motor ZyperOS runs, 11.54) |
 | **Connections** | USB Device (while a plug waits), Wi-Fi, Bluetooth, File Transfer, USB Accessories, Developer Mode |
-| **System** | Date & Time, Clock, Language, Hotkeys, Power Button, Auto Off, Charge Limit, Side Lights, Storage, System Update |
+| **System** | Date & Time, Clock, Language, Hotkeys, Power Button, Auto Off, Charge Limit, Side Lights, Storage, System Update, Update Channel (11.17) |
 | **About** | About ZyperOS, Controls, Show Tutorial |
 
 **Wi-Fi and Bluetooth forget after asking.** X on a saved network (Wi-Fi)
@@ -3065,6 +3082,34 @@ Wi-Fi is back, and the page says so: "It goes on from where it stopped
 when Wi-Fi is back." Every state's words are
 in tools/sysupdate-check.c. *(My picks in the update lab, 2026-11-05:
 its own row, the full page, once a day on Wi-Fi.)*
+
+**Update Channel** *(Tarik's, 2026-11-30, asked for on the
+Discord: "like if I want the latest stable or this nightly version")*. A
+MENU row in System right under System Update, and only with it (a card with
+the update program): **Update Channel**, its value **Stable**, as it ships,
+or **Test**. It is a switch as USB Accessories is: Left, Right and A turn it
+over, with the ring's sound. Going to Test asks first, a question with two
+answers (11.3, `CQ_UPDATE_TEST`): the heading **Switch to Test**, "System
+Update will also offer test builds, the release candidates for testers. They
+may have bugs, and your logs help fix them. You can go back to Stable at any
+time.", **Cancel** on the left with the cursor on it and B's glyph, and
+**Switch to Test**, not in **warning** (nothing is lost: Stable comes back
+with one press). Only Switch to Test changes the setting; Cancel, B, MENU
+and POWER keep Stable. Back to Stable asks nothing. The setting is the
+device's `update_channel` (`stable` or `test`), which an update keeps, and a
+change looks again at once on the new channel. On Test, System Update offers
+the newer of the newest release candidate and the newest stable release
+(docs/updates.md, "Channels"); the page draws as on Stable, the candidate's
+version in **title** as any version, and while nothing else stands where
+the bar goes it says "Test channel: test builds are offered too." there.
+On Stable with a test build installed, nothing steps back: the page is up
+to date and says where the bar goes "1.1.1-rc.7 is a test build. Stable
+updates come again with the first stable release newer than it." About
+ZyperOS's first page has an **Update Channel** row, **Test**, while it is
+Test (as Developer Mode has its own), and none on Stable. A row on the
+page itself was not used: the page is a full page with no rows and no
+cursor, and its foot has A, B and Y already; the switch is MENU's, where
+every setting is.
 
 ### 11.18 Computer Connected
 The question the shelf asks when a computer is plugged into the Pixel 2,
@@ -5323,13 +5368,21 @@ library's rows, so the card still works in the other system.
 - **Names and details.** After a start's first frame, with the check of the
   saved library, each folder's `gamelist.xml` is written into the card's
   library for its games with no row there yet: `<name>` as the title (not
-  when it is only the file's name, which ZyperOS tidies better),
+  when it is only the file's name letter for letter, which ZyperOS tidies
+  better; in other capitals it is a name, an arcade set's "Airwolf" of
+  `airwolf.zip`),
   `<desc>`, `<releasedate>`'s year, `<genre>`, `<players>`, `<developer>`,
   `<publisher>` and `<rating>` out of 20; `<favorite>` makes it a favorite.
   The shelf takes the names at once, in place. A game with a row - a scrape,
   a rename, an earlier import - keeps it, and a scrape later writes over
-  what came from ES. Until the import has run, the details page reads the
-  game's entry itself.
+  what came from ES. One exception: imports before 2026-11-30 took a name
+  in other capitals than the file for no name and left the row without a
+  title, so such a `<name>` goes into a row with no title that no Rename
+  emptied. The library marks a row Rename moves (`games.renamed`, 1; 0 for
+  rows written since). A row from before the mark (NULL) could be either,
+  so it takes the name only where Rename never moves the file: an arcade
+  set, a BIOS set, a port. Until the import has run, the details page reads
+  the game's entry itself.
 
 Host shots: an ES card is a fixture of `Roms/nds` with `gamelist.xml`,
 `images/` and `videos/`; `--screen games` and `--info` draw from it.
@@ -7941,7 +7994,8 @@ with no folder) is neither felt nor heard.
   a handheld with a motor ZyperOS runs: the Pixel 2 and the Brick.
 - **The shutter**: the **shutter** sound (9), at its own level, under the
   volume and the mute switch as every sound is; none under UI Sounds Off. In
-  a game with a Bluetooth headset as its output none, as every UI sound (9);
+  a game with a Bluetooth headset as its output none: the headset is the
+  game's there, and no UI sound is heard on it over a game (9);
   your PICO-8 never plays on one, so over it the shutter is heard where
   PICO-8 is. Both follow Audio Channels as every UI sound does. It is a
   player of its own on the mix the game plays into (the system's `default`, a
@@ -8280,7 +8334,10 @@ default so a later device default can still apply.
 **The page.** Heading **Core Settings**, one option a row (its description
 at the left, the current value at the right). Left and Right step the value;
 A opens the list when there are more than two, as every option row does
-(11.3). B closes. Each option's allowed values live as one heap string
+(11.3). B closes. X is Quit, as from any row of the in-game menu the page
+opened from (11.28's **X is Quit**): the page closes and the game ends as
+Quit ends it. *(1.1.1-rc.7, a tester on the Brick: X inside Core Settings
+did nothing.)* Each option's allowed values live as one heap string
 (`codef.blob`), not a fixed `vals[64][128]` table, so opening the page no
 longer stacks nearly a megabyte. Host shots: `--coreopts-page ROW`
 (tools/i18n-shots.py: `coreopts-page`, `coreopts-page-empty`).
@@ -9143,12 +9200,20 @@ the game's first frame replaces it.
 
 **Who draws it.** Diatom presents through its port and the launcher through
 GL, and the two never present at the same time: after RUN the display is
-Diatom's. So at the hold Diatom asks for the picture (`LOADING path= w= h=
-seq= stage=`), the launcher draws it off the panel at the panel's size and
-writes it (`diatom/src/loadpic.h`'s file: the picture, what the panel showed,
-the bar's line and color, a sprite's frames, a line for each stage), and
-Diatom shows it from a thread of its own while its frame loop is in the
-load, at 30 frames a second: the picture coming in, then its moving parts.
+Diatom's. So as the load starts Diatom asks for the picture (`LOADING path=
+w= h= seq= stage=`), and the launcher draws it off the panel at the panel's
+size and writes it while the hold runs (`diatom/src/loadpic.h`'s file: the
+picture, what the panel showed, the bar's line and color, a sprite's frames,
+a line for each stage). It takes the launcher 170 to 340 ms on a Pixel 2:
+asked at the hold, as in rc.7, the picture came 0.7 to 0.85 s after the
+start. A load that ends first stops the drawing at its RUNNING, or at the
+ERROR of one that failed (`plat_resident_load_over`, asked between the
+drawing's steps and before the file is written): nothing is written for it,
+and nothing shown. One that
+ends before Diatom's thread has woken is not asked for at all. Past the
+hold Diatom shows the file from a thread of its own while its frame loop is
+in the load, at 30 frames a second: the picture coming in, then its moving
+parts.
 The launcher has its last frame in a texture on the Pixel 2 and the host
 (`plat_shown`); on the Brick, which draws straight into its framebuffer,
 Diatom reads the panel back instead (`diatom_port_shown`). Each port draws
@@ -9190,15 +9255,18 @@ top at 470, in Salt & Pepper's **text** as everything over a paused game:
 "Resuming.", "Loading the save state." or "Starting again.".
 
 **Cost.** Measured on the host (an M-series Mac, Diatom's desktop port, its
-stub core): RUN to RUNNING for a load inside the hold, 20 runs each, the
-median 0.61 ms with the picture named and 0.74 ms without (no cost: the
-thread sleeps through the hold and is not waited for at the end); the
-picture drawn and written by the launcher 12 to 19 ms after it was asked
-for, so it comes 34 to 42 ms after the hold; Diatom's thread 0.10 to 0.16
-ms of CPU a frame at 640 x 480 and 0.24 to 0.26 ms at 1024 x 768. On a
-handheld these are to be measured. A start whose load ends as it asks is
-not drawn (the launcher sees RUNNING behind LOADING); one that ends while
-the launcher draws shows nothing (Diatom stops at its end).
+stub core). Diatom alone: RUN to RUNNING for a load inside the hold, 20 runs
+each, a median of 0.90 ms with the picture named (and a stand-in launcher
+writing it) and 0.83 ms without. The launcher and Diatom in desk mode, A to
+the game's first frame, 30 runs each against the build that asked at the
+hold: a 100 ms load 107.0 ms (min 103.1, max 140.3) against 108.4 ms (104.0,
+112.8), its picture drawn and written in 5 to 15 ms and not shown; a load of
+no time 4.0 ms (2.3, 14.7) against 5.0 ms (2.3, 7.6), the launcher stopping
+at its RUNNING with nothing drawn in 29 of 30. A slow load's picture is
+shown at the hold (504 and 505 ms in). Diatom's thread 0.10 to 0.16 ms of
+CPU a frame at 640 x 480 and 0.24 to 0.29 ms at 1024 x 768. On the Pixel 2
+(rc.7) the launcher took 170 to 340 ms to draw it and Diatom's thread about
+6 ms of CPU a frame.
 
 Host shots: `loadstate-start-unpack`, `loadstate-start-load` and
 `loadstate-start-restore` (`--loadstate start --loadstate-stage STAGE`, the
@@ -9206,7 +9274,10 @@ bar at `--loadstate-fill` or sweeping at `--shot-at`), and
 `loadstate-resume-continue`, `-load` and `-reset` (`--loadstate KIND`),
 each failing where a line is short of its contrast. Diatom's
 `check-loadpic` holds the file and its frames, and `check-loading` the
-request, the frames, a resume's, and that a fast start is no slower;
-`check-loadstate` the launcher and Diatom together in desk mode, as the
-Pixel 2 and the Brick: a 2 s start, a 1.5 s Reset, and a fast start that
-asks for nothing.
+request, the frames, a resume's, and that a fast start does no picture
+work past its request (counted from Diatom's log, not timed);
+`check-resident` that an ERROR after a LOADING stops the drawing as a
+RUNNING does; `check-loadstate` the launcher and Diatom together in desk
+mode, as the Pixel 2 and the Brick: a 2 s start, a 1.5 s Reset, and a fast
+start whose drawing stops at its RUNNING or never begins, nothing
+written or shown.

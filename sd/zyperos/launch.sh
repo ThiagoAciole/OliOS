@@ -807,6 +807,11 @@ while : ; do
 	[ -n "$BACKLIGHT" ] && [ -x "$BACKLIGHT" ] && "$BACKLIGHT" on
 	now_s; START=$NOW
 	./zyperos.elf >> "$LOG" 2>&1
+	# Its heartbeat for the system's watchdog petter (src/wdog.h, plastron's
+	# hwdog) goes only now that it has ended: a launcher stuck on its way
+	# out keeps it there, unchanged, and is caught. What runs next (a port,
+	# USB Drive, a power-off, the next launcher's start) is watched by none.
+	rm -f /run/zyperos-heartbeat
 	[ -f /tmp/zyperos_poweroff ] && break
 	# System Update's Restart Now: the switch to the new version runs at
 	# the next start (the image's update-apply.sh)

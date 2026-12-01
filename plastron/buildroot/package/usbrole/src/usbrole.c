@@ -418,9 +418,9 @@ static int line_probe(void)
 /* A board's own diagnostics, named in its DEFAULTS (rule.c, ur_default):
  *
  * - FACTS_REGULATORS, regulators by their names, each one's state, voltage
- *   and users (/sys/class/regulator): the R36S's otg_switch, the OTG port's
- *   5 V as the controller's vbus-supply, and usb_midu, the RK817's boost
- *   behind it;
+ *   and users (/sys/class/regulator): the R36S's vcc_host, the OTG port's
+ *   5 V as the controller's vbus-supply, usb_midu, the RK817's boost, and
+ *   otg_switch, the RK817's switch out of its charger input (the DC side);
  * - FACTS_PX30_USB2PHY, the RK3326's USB2 PHY's GRF base: its OTG port's
  *   status and control registers (rule.c, ur_usb2phy_line), read through
  *   /dev/mem, read-only. The R36S's device tree leaves that port disabled,

@@ -117,6 +117,8 @@ static void diatom_start(void)
 		execl(g_bin, g_bin, "--socket", g_sock, (char *)NULL);
 		_exit(127);
 	}
+	/* Diatom's socket path is there once it listens, never before
+	 * (diatom/src/proto.c), so a connect from here on is taken */
 	for (until = plat_now_ms() + WAIT_MS; access(g_sock, F_OK) != 0 && plat_now_ms() < until; ) usleep(10000);
 	if (access(g_sock, F_OK) != 0) {
 		printf("FAIL Diatom (%s) never listened on %s\n", g_bin, g_sock);
@@ -124,11 +126,24 @@ static void diatom_start(void)
 	}
 }
 
+/* Diatom stopped as the launcher stops it (plat_resident_restart): SIGTERM,
+ * and a SIGKILL if it is still there after the wait. One that outlives the
+ * SIGTERM is a failure of its own, said as one: a waitpid with no end made
+ * that a check-diatom that never ended, three hours in a merge gate
+ * (2026-11-30). */
 static void diatom_stop(void)
 {
+	unsigned until;
+
 	if (g_pid > 0) {
 		kill(g_pid, SIGTERM);
-		waitpid(g_pid, NULL, 0);
+		for (until = plat_now_ms() + WAIT_MS; waitpid(g_pid, NULL, WNOHANG) == 0; usleep(10000)) {
+			if (plat_now_ms() < until) continue;
+			CHECK(false, "Diatom (pid %d) stops on SIGTERM", (int)g_pid);
+			kill(g_pid, SIGKILL);
+			waitpid(g_pid, NULL, 0);
+			break;
+		}
 	}
 	g_pid = -1;
 	unlink(g_sock);

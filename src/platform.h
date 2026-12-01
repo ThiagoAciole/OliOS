@@ -366,6 +366,10 @@ void plat_resident_on_progress(void (*fn)(int id, const char *text, int value,
  * NULL to stop. */
 void plat_resident_on_loading(void (*fn)(const char *path, int w, int h, unsigned seq,
                                          const char *stage));
+/* Inside that `fn`: the load it draws for has ended (its RUNNING, an ERROR
+ * or an EXIT has come and waits to be read), and what it draws will not be
+ * shown: it stops at once */
+bool plat_resident_load_over(void);
 
 /* Called from inside plat_resident_wait roughly ten times a second, which is
  * the rate its socket poll already runs at. For work the launcher wants to do
@@ -405,6 +409,11 @@ bool plat_resident_audio(char *out, size_t cap);
 /* Forget that report: a SETAUDIO has just gone, and until Diatom answers it -
  * its audio_set always does - what it said last describes the moment before. */
 void plat_resident_audio_asked(void);
+/* Outside a game, where nothing else reads what Diatom says: the lines
+ * waiting, read without waiting for more, its answer to a SETAUDIO noted for
+ * plat_resident_audio, and the rest dropped, as RUN drops them anyway; an
+ * EXIT is left for the wait loop. False when no Diatom is connected. */
+bool plat_resident_audio_poll(void);
 /* The volume Diatom last reported while a game runs - an index on its own
  * ladder, with the ladder's length in *count - or -1 when it has said nothing
  * since the game started. It is applied to this side only when the game ends

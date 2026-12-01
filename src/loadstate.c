@@ -527,6 +527,11 @@ static void words_put(ls_draw *d, int stage, int mid, int *count, ls_buf *words)
 	(*count)++;
 }
 
+/* The load the picture is drawn for ended (plat_resident_load_over): it will
+ * not be shown, and the drawing stops at the step it is at, nothing written.
+ * Asked between the steps, each a few to a few tens of ms on a Pixel 2. */
+#define LS_OVER() do { if (plat_resident_load_over()) { over = true; goto out; } } while (0)
+
 void loadstate_answer(const char *path, int w, int h, unsigned seq, const char *stage)
 {
 	app *a = g_ls.a;
@@ -538,7 +543,7 @@ void loadstate_answer(const char *path, int w, int h, unsigned seq, const char *
 	SDL_Texture *shown = plat_shown(), *paused = NULL;
 	SDL_Rect all = { 0, 0, w, h }, bar = { 0, 0, 0, 0 }, zr = { 0, 0, 0, 0 };
 	int nwords = 0, nsprites = 0, i;
-	bool ok = false, have_from = false;
+	bool ok = false, have_from = false, over = false;
 	ls_game g;
 
 	(void)stage;
@@ -568,11 +573,14 @@ void loadstate_answer(const char *path, int w, int h, unsigned seq, const char *
 		/* What the panel shows, first, before anything is drawn: the
 		 * shelf's last frame, where the device keeps it (plat_shown) */
 		have_from = shown && scaled_read(a->r, shown, NULL, d.out, NULL, &all, from);
+		LS_OVER();
 		if (!game_open(a, g_ls.sys, g_ls.cursor, &g)) goto out;
+		LS_OVER();
 		if (!target_on(a->r, d.canvas)) goto out;
 		draw_start_base(a, &g);
 		if (!scaled_read(a->r, d.canvas, NULL, d.out, NULL, &all, to)) goto out;
 		for (i = 0; i < START_STAGES; i++) {
+			LS_OVER();
 			if (!target_on(a->r, d.words)) goto out;
 			clear(a->r, 0, 0, 0, 0);
 			draw_start_words(a, START_WORDS[i].stage);
@@ -593,9 +601,11 @@ void loadstate_answer(const char *path, int w, int h, unsigned seq, const char *
 		if (!target_on(a->r, d.canvas)) goto out;
 		draw_paused(a, paused);
 		have_from = scaled_read(a->r, d.canvas, NULL, d.out, NULL, &all, from);
+		LS_OVER();
 		if (!target_on(a->r, d.canvas)) goto out;
 		ui_scrim_k(a->r, 1, 1.0f);
 		if (!scaled_read(a->r, d.canvas, NULL, d.out, NULL, &all, to)) goto out;
+		LS_OVER();
 		if (!target_on(a->r, d.words)) goto out;
 		clear(a->r, 0, 0, 0, 0);
 		draw_resume_words(a, g_ls.kind);
@@ -605,7 +615,10 @@ void loadstate_answer(const char *path, int w, int h, unsigned seq, const char *
 		zr = (SDL_Rect){ (int)lroundf(zu.x * d.kx), (int)lroundf(zu.y * d.ky),
 		                 (int)lroundf(zu.w * d.kx), (int)lroundf(zu.h * d.ky) };
 		for (i = 0; i < LS_ZYPER_FRAMES; i++) {
-			SDL_Texture *z = zyper_frame(a, i);
+			SDL_Texture *z;
+
+			LS_OVER();
+			z = zyper_frame(a, i);
 			bool read = z && scaled_read(a->r, z, NULL, d.out, &zr, &zr, d.px);
 
 			if (z) SDL_DestroyTexture(z);
@@ -619,6 +632,7 @@ void loadstate_answer(const char *path, int w, int h, unsigned seq, const char *
 		}
 	}
 
+	LS_OVER();
 	/* The file: its head, the pictures, the sprite's frames, the words */
 	put(&b, "DTLD", 4);
 	put16(&b, 1);
@@ -657,6 +671,9 @@ void loadstate_answer(const char *path, int w, int h, unsigned seq, const char *
 	        nwords, nsprites ? " and Zyper" : "", ok ? "written" : "NOT written",
 	        (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency());
 out:
+	if (over)
+		fprintf(stderr, "loading: the load ended %.0f ms into its picture; it stops, nothing written\n",
+		        (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency());
 	state_restore(a->r, &saved);
 	game_close(&g);
 	if (paused) SDL_DestroyTexture(paused);

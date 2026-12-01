@@ -135,10 +135,14 @@ static void show(unsigned gen)
 	struct timespec c0, c1;
 
 	memset(&pic, 0, sizeof pic);
-	if (!sleep_until(L.t0_us + (uint64_t)L.hold_ms * 1000u, gen)) return;
-	/* Still loading at the hold: from here the end waits for this thread,
-	 * which may be drawing */
-	L.showing = true;
+	/* The picture is asked for as the load starts, so it is ready by the
+	 * hold: the launcher takes 170 to 340 ms to draw and write it on a
+	 * Pixel 2, and asked at the hold it came that late (rc.7, 2026-11-30).
+	 * Asked under the lock, which the end takes: LOADING is on the socket
+	 * before RUNNING whatever the end's timing, and a load that ends first
+	 * tells the launcher to stop by its RUNNING. The last load's file is
+	 * gone before: one there after is this request's, or a late answer to
+	 * an earlier one, which its seq refuses. */
 	seq = ++L.seq;
 	snprintf(path, sizeof path, "%s", L.path);
 	w = L.w;
@@ -146,17 +150,18 @@ static void show(unsigned gen)
 	in_ms = L.in_ms;
 	t0 = L.t0_us;
 	stage0 = L.stage;
-	asked = diatom_port_now_us();
-	pthread_mutex_unlock(&L.mx);
-
-	clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c0);
-	/* The last load's picture, gone before this one is asked for: a file
-	 * there after this is this request's or a late answer to an earlier
-	 * one, which its seq refuses */
 	if (unlink(path) != 0 && errno != ENOENT)
 		fprintf(stderr, "diatom: loading: could not remove %s: %s\n", path, strerror(errno));
 	diatom_proto_send("LOADING\tpath=%s\tw=%d\th=%d\tseq=%u\tstage=%s", path, w, h,
 	                  (unsigned)seq, STAGE_NAME[stage0]);
+	asked = diatom_port_now_us();
+	/* Shown only if still loading at the hold: from there the end waits for
+	 * this thread, which may be drawing */
+	if (!sleep_until(t0 + (uint64_t)L.hold_ms * 1000u, gen)) return;
+	L.showing = true;
+	pthread_mutex_unlock(&L.mx);
+
+	clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c0);
 	frame = malloc((size_t)w * (size_t)h * 4);
 	/* What the panel shows, for the picture to come in over, where the
 	 * launcher cannot hand it over and the port can read it (the Brick's
@@ -178,8 +183,8 @@ static void show(unsigned gen)
 		if (!have && frame && (have = read_pic(path, w, h, seq, &pic, &said))) {
 			came = now;
 			if (!pic.from) pic.from = shown;
-			fprintf(stderr, "diatom: loading: still loading %u ms in; its picture came %u ms "
-			        "after it was asked for\n", (unsigned)((asked - t0) / 1000u),
+			fprintf(stderr, "diatom: loading: still loading %u ms in; its picture shown %u ms "
+			        "after it was asked for\n", (unsigned)((now - t0) / 1000u),
 			        (unsigned)((came - asked) / 1000u));
 		}
 		if (have) {

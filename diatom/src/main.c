@@ -691,7 +691,8 @@ static void on_terminate(int sig)
 	}
 }
 
-/* Called once, before anything can be signaled.
+/* Called once, before anything can be signaled: before the port's init,
+ * whose SDL_Init would otherwise install SDL's handler first (main).
  *
  * The per-session sigaction further down is about saving a game's state on
  * power-off. This is about the process being able to exit at all, which an
@@ -4370,6 +4371,19 @@ int main(int argc, char **argv)
 	 * not per frame. */
 	setvbuf(stdout, NULL, _IOLBF, 0);
 
+	/* The resident's SIGTERM handler BEFORE the port's init, not after it.
+	 * SDL_Init installs its own for SIGTERM and SIGINT, which only sets an
+	 * SDL quit flag, and it does so only where the handler is still the
+	 * default (SDL_quit.c). Installed after, there was a window from
+	 * SDL_Init to the idle loop where SIGTERM was caught and swallowed: a
+	 * Diatom stopped as it started (a restart soon after a start, a check
+	 * that could not reach it yet) listened and sat idle for good, and
+	 * whoever waited for it to go waited forever (check-diatom's
+	 * gamezone-check, 2026-11-30). Installed first, SDL leaves it alone,
+	 * and a SIGTERM that comes before the loop ends the loop at its first
+	 * test. */
+	if (sock) terminate_init();
+
 	if (!diatom_port_init(&g_caps)) {
 		fprintf(stderr, "diatom: port init failed\n");
 		return 2;
@@ -4422,7 +4436,6 @@ int main(int argc, char **argv)
 				premap_cores((void *)cores_dir);
 			}
 		}
-		terminate_init();
 
 		while (!g_quit_requested && !g_terminate) {
 			diatom_msg m;

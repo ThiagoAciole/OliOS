@@ -465,7 +465,6 @@ void plat_resident_on_loading(void (*fn)(const char *path, int w, int h, unsigne
 static void d_note_loading(const char *l)
 {
 	char path[1024], w[16], h[16], seq[16], stage[16];
-	const char *next;
 
 	if (!d_on_loading) return;
 	d_field(l, "path", path, sizeof path);
@@ -474,11 +473,45 @@ static void d_note_loading(const char *l)
 	d_field(l, "seq", seq, sizeof seq);
 	d_field(l, "stage", stage, sizeof stage);
 	if (!path[0] || atoi(w) <= 0 || atoi(h) <= 0) return;
-	if ((next = dpeek(0)) && !strncmp(next, "RUNNING", 7)) {
+	if (plat_resident_load_over()) {
 		fprintf(stderr, "loading: the load ended as it asked for its picture; none made\n");
 		return;
 	}
 	d_on_loading(path, atoi(w), atoi(h), (unsigned)strtoul(seq, NULL, 10), stage);
+}
+
+/* Whether the load a LOADING was for has ended: a RUNNING, an ERROR (a start
+ * refused before its RUNNING, the wait loop's RES_DEAD; a resume's LOAD
+ * rejected, its RUNNING next) or an EXIT (a game gone) among the lines that
+ * have come and not been read, all of them read in now without waiting. The
+ * lines stay where they are for the wait loop. Lines before the LOADING were
+ * read before it, so an ERROR here came after it. */
+bool plat_resident_load_over(void)
+{
+	size_t at = 0;
+
+	for (;;) {
+		struct pollfd p = { dsock, POLLIN, 0 };
+		ssize_t n;
+
+		if (dsock < 0) return true;
+		if (dused >= sizeof dbuf || poll(&p, 1, 0) <= 0) break;
+		n = read(dsock, dbuf + dused, sizeof dbuf - dused);
+		if (n <= 0) {
+			dclose();
+			return true;
+		}
+		dused += (size_t)n;
+	}
+	while (at < dused) {
+		const char *l = dbuf + at, *nl = memchr(l, '\n', dused - at);
+
+		if (!nl) break;
+		if (!strncmp(l, "RUNNING", 7) || !strncmp(l, "ERROR", 5) || !strncmp(l, "EXIT", 4))
+			return true;
+		at = (size_t)(nl - dbuf) + 1;
+	}
+	return false;
 }
 
 static void (*d_on_tick)(void);
@@ -810,6 +843,18 @@ int plat_resident_volume(int *count)
 }
 
 void plat_resident_audio_asked(void) { d_audio_known = false; }
+
+bool plat_resident_audio_poll(void)
+{
+	const char *next;
+	char *l;
+
+	while (dsock >= 0 && (next = dpeek(0)) && strncmp(next, "EXIT", 4)) {
+		if (!(l = dline(0))) break;
+		if (strncmp(l, "AUDIO\t", 6) == 0) d_note_audio(l);
+	}
+	return dsock >= 0;
+}
 
 bool plat_resident_audio(char *out, size_t cap)
 {

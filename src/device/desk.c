@@ -1064,10 +1064,10 @@ static void ctl_event(const SDL_Event *e, in_state *st)
 		g_trail_lost = false;
 		reply(fd, "{\"ok\":true,\"device\":\"%s\",\"panel\":[%d,%d],\"zoom\":%.2f,\"frame\":%s,"
 		          "\"hz\":%.0f,\"fps\":%.0f,\"held\":[%s],\"screen\":\"%s\",\"cursor\":%d,\"focus\":\"%s\","
-		          "\"colors\":%s,\"trail\":[%s],\"trail_lost\":%s}",
+		          "\"colors\":%s,\"game\":%s,\"trail\":[%s],\"trail_lost\":%s}",
 		      plat_profile()->id, g_pw, g_ph, g_zoom * g_ratio, face_on() ? "true" : "false", g_hz,
-		      fps_last_second(), held, g_focus_screen, g_focus_cursor, g_focus_name, colors, trail,
-		      lost ? "true" : "false");
+		      fps_last_second(), held, g_focus_screen, g_focus_cursor, g_focus_name, colors,
+		      g_game ? "true" : "false", trail, lost ? "true" : "false");
 	} else if (!strcmp(verb, "press") || !strcmp(verb, "release") || !strcmp(verb, "tap") ||
 	           !strcmp(verb, "latency")) {
 		Uint32 m = chord(a1);

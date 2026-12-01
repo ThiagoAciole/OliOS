@@ -1935,6 +1935,13 @@ headphones, and is none of them.
 **A headset paired now carries sound straight away**, a running game's
 included.
 
+**The menu music and the button sounds play on the headset too**, on the
+shelf and in the menus, at the headset's volume like everything else, and the
+Brick's mute switch silences them there as well. A headset plays for one
+program at a time, so it goes to a game from its start until you are back on
+the shelf, and to MP4 while it plays: the button sounds are quiet on the
+headset then, the in-game menu's included.
+
 **The volume keys set the headset's own volume**, through its absolute volume
 control, so there is still one volume and not two in series. The headset's
 volume buttons move the Brick's level the other way. On a few headsets, the
@@ -1948,8 +1955,9 @@ a game included.
 One thing behaves differently on a Bluetooth sink and is not a bug:
 
 - **there is roughly 100-150 ms of latency**, from SBC, the radio and the
-  headset's own buffer. That is what Bluetooth audio costs on any device and
-  nothing here can tune it away.
+  headset's own buffer, so a button's sound comes that long after the press.
+  That is what Bluetooth audio costs on any device and nothing here can tune
+  it away.
 
 If a headset is switched off or walks out of range mid-game, sound falls back
 to the speaker within a second or two and the game keeps running. It never ends

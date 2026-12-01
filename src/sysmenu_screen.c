@@ -1242,6 +1242,7 @@ int menu_build(app *a, screen_id screen, int sys,
 		{
 			static char upv[48];
 			u.update = up_have() ? su_menu_value(up_view(false), upv, sizeof upv) : NULL;
+			u.update_test = g_up_test;
 		}
 		u.storage = storage_menu_value();
 		u.appearance = appearance_name(theme_appearance());
@@ -2928,6 +2929,21 @@ menu_result sysmenu_key(app *a, void *ctx, in_button key, int sel)
 	if (sel == PM_USB && (d || key == IN_ACCEPT)) {
 		usb_auto_save(!g_usb_auto);
 		if (g_usb_auto) usb_auto_message(a);
+		return MENU_CHANGED;
+	}
+	/* Stable or Test, so left, right and A all turn it over. Test says
+	 * what it means first, Cancel on the left (DESIGN.md 11.17); Stable
+	 * comes back at once */
+	if (sel == PM_CHANNEL && (d || key == IN_ACCEPT)) {
+		int answer = CQ_NONE;
+
+		if (!g_up_test) {
+			char q[512];
+
+			cq_text(CQ_UPDATE_TEST, q, sizeof q);
+			answer = confirm_ask(a, CQ_UPDATE_TEST, q) ? CQ_RIGHT : CQ_LEFT;
+		}
+		up_channel_save(su_channel_next(g_up_test, answer));
 		return MENU_CHANGED;
 	}
 	/* A plug waiting: the question again, for that plug */

@@ -38,10 +38,12 @@
 - **Made to be picked up.** A first start that teaches every button, eight languages, light and dark, and a menu that never makes you wait.
 - **Free and open source,** under GPL-3.0, with nothing locked behind a payment.
 
-## Two handhelds
+## Two handhelds, and two in testing
 
 - **GKD Pixel 2:** the handheld ZyperOS began on. It has no Wi-Fi of its own: a USB Wi-Fi adapter gives it Wi-Fi, and the USB cable moves files without one.
 - **TrimUI Brick (TG3040), from 1.0.6:** drawn for its own 1024x768 screen and its keys, with Wi-Fi built in. It runs from its own microSD card and never writes to the Brick's storage: take the card out, and the Brick starts its own system again. From 1.1.1 it has PortMaster's ports, rumble, NES Player 2, the Link Cable, its own hotspot, the charge limit, the side lights on its LEDs and the rest of the Pixel 2's extras; the in-game menu over a port is not there yet ([the list](docs/guide.md#the-trimui-brick)).
+- **TrimUI Smart Pro (TG5040), in testing:** no release carries it yet. Testers on the ZyperOS Discord run test cards, which ZyperOS Installer writes only from an image file you choose, with the Brick's closed files for its graphics and Wi-Fi. The launcher fills its 1280x720 screen in 16:9, both sticks reach your games, and the GPU systems and the old-screen shaders are on it. Ports, NES Player 2, the Link Cable, rumble and its lights are not there yet, and one tester's unit still stops a few seconds after the start.
+- **R36S (RK3326), in testing:** no release carries it yet. Testers run test images; ZyperOS Installer writes one from an image file you choose and asks which board the R36S has (V12, V21, V22, V30 and their kin), for its screen. It needs no closed files; clone boards are not supported. Ports, NES Player 2, the Link Cable, Bluetooth, rumble and the headphone jack are not there yet, and USB Wi-Fi adapters do not work on it yet.
 
 ## Install in three steps
 

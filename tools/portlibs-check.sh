@@ -21,8 +21,16 @@
 # the shared one where it has one (board/px2/ports-libs.txt, the Pixel 2's
 # GPU libraries). A line whose
 # option is "-" is a library another package brings in; its package must
-# still be listed. The same for each command (a busybox applet's option is
-# "-": no Buildroot option names it).
+# still be listed. The same for each command. A busybox applet's option is
+# BusyBox's own (CONFIG_PGREP), which no Buildroot config holds: it must be
+# set in the BusyBox fragments the device's defconfig lists, the last word on
+# it in their order "=y", as BusyBox's merge reads them. Buildroot's own
+# BusyBox config is not here, so an applet counts only when a fragment asks
+# for it: the Brick's image had no pgrep and pkill on 1.1.1-rc.7 (PortMaster
+# stopped at its start, "No such file or directory: 'pgrep'"), because the
+# Pixel 2's fragment asked for them and the Brick's did not. The Smart Pro's
+# defconfig is the Brick's (make check-smartpro-board), and its fragments
+# are held the same way, though it runs no ports yet.
 #
 # Then plastron's scripts/ports-libs.sh, which scripts/release.sh runs over
 # the built image, over roots made here: every library there (files, and
@@ -68,7 +76,10 @@ cmds=$(grep -v '^[[:space:]]*#' "$CMDS" | grep -c '[^[:space:]]')
 grep -v '^[[:space:]]*#' "$CMDS" | while read -r cmd pkg opt who; do
 	[ -n "$cmd" ] || continue
 	case $cmd in */* | lib*.so*) echo "  FAIL '$cmd' in $CMDS is no command name" ;; esac
-	case $opt in - | BR2_PACKAGE_*) ;; *) echo "  FAIL $cmd: '$opt' is neither an option nor -" ;; esac
+	case $opt in - | BR2_PACKAGE_*) ;;
+	CONFIG_*) [ "$pkg" = busybox ] || echo "  FAIL $cmd: '$opt' is BusyBox's option, and its package is $pkg" ;;
+	*) echo "  FAIL $cmd: '$opt' is neither an option nor -" ;;
+	esac
 	[ -n "$who" ] || echo "  FAIL $cmd: no word of what runs it"
 done > "$D.cmds"
 if [ -s "$D.cmds" ]; then
@@ -77,6 +88,31 @@ if [ -s "$D.cmds" ]; then
 fi
 twice=$(grep -v '^[[:space:]]*#' "$CMDS" | awk 'NF { print $1 }' | sort | uniq -d)
 [ -z "$twice" ] || fail "listed twice in $CMDS: $twice"
+
+# The BusyBox fragments CONFIGS list (the last word on
+# BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES), as paths here, one a line
+bbfragments() {
+	cat "$@" | grep '^BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES=' | tail -n 1 |
+		sed -e 's/^[^=]*="//' -e 's/"$//' -e "s#\$(BR2_EXTERNAL_PX2_PATH)#$P#g" | tr ' ' '\n' | grep -v '^$'
+}
+
+# applets NAME CONFIGS...: each busybox applet's option in $CMDS is "=y" as
+# the last word on it in the fragments CONFIGS list, in their order
+applets() {
+	name=$1
+	shift
+	frags=$(bbfragments "$@")
+	[ -n "$frags" ] || { echo "  FAIL $name: no BusyBox fragment in$*"; return; }
+	for f in $frags; do [ -f "$f" ] || { echo "  FAIL $name: no $f"; return; }; done
+	fl=$(printf '%s\n' "$frags" | tr '\n' ' ' | sed 's/ $//')
+	grep -v '^[[:space:]]*#' "$CMDS" | while read -r cmd pkg opt who; do
+		case $opt in CONFIG_*) ;; *) continue ;; esac
+		# shellcheck disable=SC2086
+		last=$(cat $frags | grep -E "^($opt=|# $opt is not set)" | tail -n 1)
+		[ "$last" = "$opt=y" ] ||
+			echo "  FAIL $name: $cmd needs $opt=y in its BusyBox fragments ($fl): $who"
+	done
+}
 
 # device NAME CONFIGS... -- PACKAGES [BOARD_LIBS]: each line's option set,
 # its package listed, the board's own libraries' lines with the rest
@@ -101,6 +137,7 @@ device() {
 	[ -n "$board" ] && all=$((lines + $(grep -v '^[[:space:]]*#' "$board" | grep -c '[^[:space:]]')))
 	cat "$LIST" ${board:+"$board"} "$CMDS" | while read -r so pkg opt who; do
 		case $so in '' | '#'*) continue ;; esac
+		case $opt in CONFIG_*) opt=- ;; esac # BusyBox's, below
 		if [ "$opt" != - ]; then
 			# The last word on it wins, as in the merge: each fragment's
 			# over the defconfig's, in build.sh's order
@@ -112,6 +149,8 @@ device() {
 		grep -q "^| $pkg |" "$pkgs" ||
 			echo "  FAIL $name: $so's package $pkg is not in $pkgs"
 	done > "$D.dev"
+	# shellcheck disable=SC2086
+	applets "$name" $configs >> "$D.dev"
 	if [ -s "$D.dev" ]; then
 		cat "$D.dev"
 		fails=$((fails + $(wc -l < "$D.dev")))
@@ -141,6 +180,42 @@ echo "the image of each device that runs ports asks for every library they load 
 device pixel2 "$P/configs/px2_defconfig" "$P/board/zyperos/zyperos.config" "$P/board/zyperos/ports.config" -- \
 	"$P/board/px2/third-party-packages.md" "$P/board/px2/ports-libs.txt"
 device brick "$P/configs/brick_defconfig" "$P/board/zyperos/ports.config" -- "$P/board/brick/third-party-packages.md"
+
+# The Smart Pro runs no ports yet (sd/smartpro/device.sh), but its system is
+# the Brick's: its BusyBox has the ports' applets as the Brick's does
+applets smartpro "$P/configs/smartpro_defconfig" > "$D.sp"
+if [ -s "$D.sp" ]; then
+	cat "$D.sp"
+	fails=$((fails + $(wc -l < "$D.sp")))
+else
+	ok "smartpro: its BusyBox fragments ask for every applet the ports run, as the Brick's"
+fi
+
+# The fragments as 1.1.1-rc.7 had them: the Brick's alone, with no pgrep or
+# pkill, fails on those two and names them; the Pixel 2's had both
+mkdir -p "$D.rc7"
+grep -v '^BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES=' "$P/configs/brick_defconfig" > "$D.rc7/brick_defconfig"
+# shellcheck disable=SC2016 # Buildroot's own $(...), written as it is
+echo 'BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_PX2_PATH)/board/brick/busybox.fragment"' >> "$D.rc7/brick_defconfig"
+out=$(applets brick "$D.rc7/brick_defconfig")
+if printf '%s\n' "$out" | grep -q 'pgrep needs CONFIG_PGREP=y' &&
+	printf '%s\n' "$out" | grep -q 'pkill needs CONFIG_PKILL=y'; then
+	ok "the Brick's fragments as on 1.1.1-rc.7 (no ports-busybox.fragment): fails on pgrep and pkill"
+else
+	fail "the Brick's fragments as on 1.1.1-rc.7 did not fail on pgrep and pkill: $out"
+fi
+# A board's fragment after the ports' one, turning pgrep off: fails
+printf '# CONFIG_PGREP is not set\n' > "$D.rc7/off.fragment"
+sed 's#^\(BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES=".*\)"$#\1 '"$D.rc7/off.fragment"'"#' \
+	"$P/configs/brick_defconfig" > "$D.rc7/off_defconfig"
+out=$(applets brick "$D.rc7/off_defconfig")
+if printf '%s\n' "$out" | grep -q 'pgrep needs CONFIG_PGREP=y' &&
+	[ "$(printf '%s\n' "$out" | grep -c FAIL)" -eq 1 ]; then
+	ok "a fragment after the ports' one turning pgrep off: fails on pgrep alone"
+else
+	fail "a fragment turning pgrep off after the ports' one: $out"
+fi
+rm -rf "$D.rc7" "$D.sp"
 
 echo "plastron's scripts/ports-libs.sh over made-up roots"
 rm -rf "$D"
@@ -290,6 +365,23 @@ if [ "$s" -eq 1 ] && [ "$(printf '%s\n' "$out" | grep -c 'is not in the image')"
 	ok "an image without libudev.so.1 and zip (1.1.0's): fails on those two"
 else
 	fail "an image without libudev.so.1 and zip: exit $s, $out"
+fi
+
+# And what the Brick's 1.1.1-rc.7 lacked: pgrep and pkill (PortMaster's
+# window at its start, and its pm_finish)
+cp -R "$D/full" "$D/rc7"
+for c in pgrep pkill; do
+	grep -qx "$c" "$D/cmdnames" || fail "$c is not in $CMDS: PortMaster runs it"
+	rm -f "$(cmdpath "$D/rc7" "$c")"
+done
+out=$(sh "$LIBS" "$D/rc7" 2>&1)
+s=$?
+if [ "$s" -eq 1 ] && [ "$(printf '%s\n' "$out" | grep -c 'is not in the image')" -eq 2 ] &&
+	printf '%s\n' "$out" | grep -q 'the command pgrep is not in the image' &&
+	printf '%s\n' "$out" | grep -q 'the command pkill is not in the image'; then
+	ok "an image without pgrep and pkill (the Brick's 1.1.1-rc.7): fails on those two"
+else
+	fail "an image without pgrep and pkill: exit $s, $out"
 fi
 
 # A board's own list (the Pixel 2's GPU libraries) read after the shared

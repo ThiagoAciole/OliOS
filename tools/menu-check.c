@@ -827,19 +827,33 @@ static void zyperos_menu_online(void)
 	   "live, and its value is the room left");
 	ck(PM_STORAGE == PM_UPDATE - 1, "and sits just above System Update");
 
-	/* System Update (DESIGN.md 11.17): just above About, its value the
-	 * installed version or the news, on a card with the update program */
+	/* System Update (DESIGN.md 11.17): just above Update Channel, its value
+	 * the installed version or the news, on a card with the update program */
 	printf("the System Update row:\n");
 	ck(!strcmp(rows[PM_UPDATE].label, "System Update"), "it is there");
 	ck(rows[PM_UPDATE].live && !strcmp(val(&rows[PM_UPDATE]), "0.2.0 available"),
 	   "live, and its value says the news");
-	ck(sys_menu_tab_of(PM_UPDATE) == PT_SYSTEM && PM_UPDATE == PM_ABOUT - 1,
+	ck(sys_menu_tab_of(PM_UPDATE) == PT_SYSTEM && PM_UPDATE == PM_CHANNEL - 1,
+	   "and sits just above Update Channel");
+
+	/* Update Channel (docs/updates.md, "Channels"): under System Update,
+	 * closing System, Stable as it ships and Test when chosen, a ring of
+	 * two as every switch; only with System Update */
+	printf("the Update Channel row:\n");
+	ck(!strcmp(rows[PM_CHANNEL].label, "Update Channel"), "it is there");
+	ck(rows[PM_CHANNEL].live && !strcmp(val(&rows[PM_CHANNEL]), "Stable"), "live, and Stable as it ships");
+	ck(b.sound[PM_CHANNEL] == MENU_SND_RING, "a switch's sound, round its two values");
+	ck(sys_menu_tab_of(PM_CHANNEL) == PT_SYSTEM && PM_CHANNEL == PM_ABOUT - 1,
 	   "and closes System, the tab before About");
+	u.update_test = true;
+	n = sys_menu_build(&u, rows, &b, &heading);
+	ck(!strcmp(val(&rows[PM_CHANNEL]), "Test"), "Test says Test");
+	u.update_test = false;
 	u.update = NULL;
 	n = sys_menu_build(&u, rows, &b, &heading);
-	ck(n == PM_ROWS - 1 && !has_label(rows, n, "System Update") &&
+	ck(n == PM_ROWS - 2 && !has_label(rows, n, "System Update") && !has_label(rows, n, "Update Channel") &&
 	   !strcmp(rows[n - 1].label, "Show Tutorial"),
-	   "a card without the program has no row, and Show Tutorial stays last");
+	   "a card without the program has neither row, and Show Tutorial stays last");
 
 	/* Developer Mode (src/usblink.h): a development image's, on or off,
 	 * between Show Tutorial and System Update; a release image has none.
@@ -854,7 +868,7 @@ static void zyperos_menu_online(void)
 	ck(!strcmp(val(&rows[PM_DEVELOPER]), "On"), "on says On");
 	u.no_developer = true;
 	n = sys_menu_build(&u, rows, &b, &heading);
-	ck(n == PM_ROWS - 2 && !has_label(rows, n, "Developer Mode"),
+	ck(n == PM_ROWS - 3 && !has_label(rows, n, "Developer Mode"),
 	   "and a release image has none");
 	u.no_developer = false;
 	u.developer = false;

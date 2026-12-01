@@ -1394,9 +1394,9 @@ static void the_screenshot_feel(void)
 					ck(f.voice == want_voice,
 					   "feel: UI Sounds %s, the shutter in voice %d (-1 none); got %d",
 					   sounds[b] ? sounds[b] : "(none)", want_voice, f.voice);
-					ck(f.device && !strcmp(f.device, uisound_device(&st)),
+					ck(f.device && !strcmp(f.device, uisound_device(&st, false)),
 					   "feel: %s, the shutter on %s, as the launcher's own sounds; got %s",
-					   dac ? "a DAC in" : wired ? "headphones" : "the speaker", uisound_device(&st),
+					   dac ? "a DAC in" : wired ? "headphones" : "the speaker", uisound_device(&st, false),
 					   f.device ? f.device : "(none)");
 					ck(f.left == wl && f.right == wr,
 					   "feel: Audio Channels %s on %s, sides %d %d; got %d %d",

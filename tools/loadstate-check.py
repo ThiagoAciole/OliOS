@@ -10,13 +10,14 @@ with Diatom's desktop build as the resident and Diatom's stub core standing
 in for the NES's (FCEUmm), its load and its reset as slow as asked
 (STUBCORE_LOAD_MS, STUBCORE_RESET_MS). As the Pixel 2 and as the Brick:
 
-  - a start inside hold-load: A on a game, and it runs with nothing asked
-    for and nothing drawn by the launcher;
-  - a start past it (2 s): Diatom asks at the hold, the launcher draws the
-    picture at the panel's size over its last frame and writes it, Diatom
-    shows it (the panel is neither the game's frame nor black while it
-    loads, and changes from the shelf toward the picture), and the game's
-    frame follows the load;
+  - a start inside hold-load: A on a game, and it runs; the launcher, asked
+    as the load starts, stops at the load's RUNNING and writes nothing, and
+    nothing is shown;
+  - a start past it (2 s): Diatom asks as the load starts, the launcher draws
+    the picture at the panel's size over its last frame and writes it before
+    the hold, Diatom shows it at the hold (the panel is neither the game's
+    frame nor black while it loads, and changes from the shelf toward the
+    picture), and the game's frame follows the load;
   - Reset from the in-game menu past the hold (1.5 s): RESUMING, the
     resume's picture with Zyper, the panel dimmer than the paused game while
     it is up, and the game after.
@@ -182,8 +183,12 @@ def run(desk, tmp, device):
         # A start past the hold: Diatom was started with a 2 s load
         t0 = time.monotonic()
         ask(sock, 'tap a')
-        check(wait_log(dlog_path, 'its picture came', 5),
-              f'{device}: a 2 s load asks for its picture, and it comes')
+        check(wait_log(dlog_path, 'its picture shown', 5),
+              f'{device}: a 2 s load asks for its picture, and it is shown')
+        at = [l for l in dlog_path.read_text(errors='replace').splitlines() if 'picture shown' in l]
+        ms = int(at[0].split('still loading ')[1].split(' ms')[0]) if at else -1
+        check(500 <= ms <= 560, f'{device}: ...at the hold, the picture ready by then '
+              f'({ms} ms in; the hold is 500 and a frame 33)')
         check('loading: the start\'s picture' in llog_path.read_text(errors='replace'),
               f'{device}: the launcher draws the start\'s picture and writes it')
         while time.monotonic() - t0 < 1.2:
@@ -209,7 +214,7 @@ def run(desk, tmp, device):
         paused = shot('menu.png')
         t1 = time.monotonic()
         ask(sock, 'tap a')
-        check(wait_log(dlog_path, 'picture came', 5, count=2),
+        check(wait_log(dlog_path, 'picture shown', 5, count=2),
               f'{device}: a 1.5 s reset asks for its picture, and it comes')
         check(wait_log(llog_path, 'loading: the resume\'s picture', 5) and
               'and Zyper' in llog_path.read_text(errors='replace'),
@@ -271,8 +276,11 @@ def run(desk, tmp, device):
               f'{device}: a fast start runs')
         time.sleep(1.5)
         dl, ll = dlog_path2.read_text(errors='replace'), llog_path2.read_text(errors='replace')
-        check('loading:' not in dl and 'loading:' not in ll,
-              f'{device}: a start inside the hold asks for nothing and draws nothing')
+        # asked for and stopped at its RUNNING, or not asked at all (a load
+        # that ends before Diatom's thread wakes)
+        check('picture shown' not in dl and 'written in' not in ll,
+              f'{device}: a start inside the hold shows nothing, and the launcher stops at its '
+              f'RUNNING and writes nothing ({[l for l in ll.splitlines() if l.startswith("loading:")][:1]})')
     finally:
         if p.poll() is None:
             ask(sock, 'quit')

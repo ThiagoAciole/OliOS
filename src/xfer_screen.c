@@ -1206,13 +1206,14 @@ static char *up_state_json(size_t *len, char *why, size_t wn)
 	             "\"slots\":%s,\"running\":%s,\"state\":\"%s\",\"version\":\"%s\",\"kind\":\"%s\","
 	             "\"download\":%llu,\"done\":%llu,\"total\":%llu,\"files_done\":%d,\"files_total\":%d,"
 	             "\"message\":%s,\"result\":%s,\"time\":%lld,\"battery\":%d,\"charging\":%s,"
-	             "\"files\":%s}",
+	             "\"files\":%s,\"channel\":\"%s\"}",
 	             on ? "true" : "false", nwhy, up_device(), v->installed, sysv,
 	             slots ? "true" : "false", v->running ? "true" : "false",
 	             (unsigned)v->st.state < sizeof SU_NAME / sizeof SU_NAME[0] ? SU_NAME[v->st.state] : "idle",
 	             v->st.version, v->st.system ? "system" : "folder",
 	             v->st.download, v->st.done, v->st.total, v->st.files_done, v->st.files_total,
-	             msg, res, v->st.time, v->battery, v->charging ? "true" : "false", files);
+	             msg, res, v->st.time, v->battery, v->charging ? "true" : "false", files,
+	             v->test ? "test" : "stable");
 	if (k < 0 || k >= 4096) {
 		free(json);
 		snprintf(why, wn, "%s", T(S_XFER_ERR_COULD_NOT_SAY));

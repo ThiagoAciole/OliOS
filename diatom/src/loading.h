@@ -4,16 +4,19 @@
  *
  * Until RUNNING a start's panel is the launcher's last frame, which stays
  * up while Diatom unzips and loads; a resume's is the paused frame. Most
- * loads are done well inside the hold and nothing about them changes: no
- * frame, no wait, a thread that was asleep woken to go back to sleep. One
- * that is not (a Nintendo 64 zip, 3.5 to 4.2 s on a Pixel 2) gets a picture,
- * and only Diatom may draw it: the launcher holds no display after RUN and
- * presenting from both sides at once wedges the panel. So at the hold this
- * asks the launcher for the picture (LOADING, path= w= h= seq=), the
- * launcher draws it off the panel and writes the file (src/loadpic.h), and
- * this shows it at a frame's turn: coming in over what the panel showed,
- * its bar moving and its words following the load's stage, until the load
- * ends. Then the game's first frame replaces it.
+ * loads are done well inside the hold and nothing on the panel changes for
+ * them: no frame, no wait. One that is not (a Nintendo 64 zip, 3.5 to 4.2 s
+ * on a Pixel 2) gets a picture, and only Diatom may draw it: the launcher
+ * holds no display after RUN and presenting from both sides at once wedges
+ * the panel. So as the load starts this asks the launcher for the picture
+ * (LOADING, path= w= h= seq=), and the launcher draws it off the panel and
+ * writes the file (src/loadpic.h) while the hold runs: it takes 170 to 340
+ * ms on a Pixel 2, and asked at the hold it came that late. A load that
+ * ends first tells the launcher by its RUNNING, at which the launcher stops
+ * drawing. Past the hold this shows the file at a frame's turn: coming in
+ * over what the panel showed, its bar moving and its words following the
+ * load's stage, until the load ends. Then the game's first frame replaces
+ * it.
  *
  * One thread, made at the first load and kept, asleep between loads. The
  * frame loop's thread calls every function here; the port's

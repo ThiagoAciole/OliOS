@@ -12,6 +12,7 @@
 #include "panel.h"
 #include "platform.h"
 #include "ui.h"
+#include "uisound.h"
 
 static void on_option_line(const char *line, void *ctx)
 {
@@ -177,6 +178,7 @@ bool coreopts_ui_key(coreopts_ui *ui, in_button key, int sel)
 typedef struct {
 	coreopts_ui  ui;
 	SDL_Texture *bg;
+	bool         quit;
 } cop_page;
 
 static int cop_build(void *ctx, menu_row *rows, int max, const char **heading)
@@ -192,6 +194,14 @@ static menu_result cop_key(app *a, void *ctx, in_button key, int sel)
 	cop_page *pg = ctx;
 
 	(void)a;
+	/* X is Quit here too, as from any row of the in-game menu this page
+	 * opened from (DESIGN.md 11.28, gm_x_row): heard as A is, and done by
+	 * the menu's own Quit once the page has closed */
+	if (key == IN_X) {
+		uisound_play(DS_SOUND_ACCEPT);
+		pg->quit = true;
+		return MENU_DONE;
+	}
 	coreopts_ui_key(&pg->ui, key, sel);
 	return MENU_STAY;
 }
@@ -211,7 +221,7 @@ static menu_result cop_power(app *a, void *ctx)
 	return MENU_DONE;
 }
 
-void coreopts_page(app *a, const char *tag, const char *core, SDL_Texture *bg)
+bool coreopts_page(app *a, const char *tag, const char *core, SDL_Texture *bg)
 {
 	cop_page pg;
 	menu_style st;
@@ -230,6 +240,8 @@ void coreopts_page(app *a, const char *tag, const char *core, SDL_Texture *bg)
 	st.on_power = cop_power;
 	menu_run(a, &st, cop_build, cop_key, &pg);
 	coreopts_ui_finish(&pg.ui);
+	if (pg.quit) fprintf(stderr, "coreopts: X on the page, Quit\n");
+	return pg.quit;
 }
 
 /* Host shots only: load the fixture cache so the page can be drawn without

@@ -8,10 +8,12 @@
  * Nothing changes for a start or a resume that is done within **hold-load**
  * (500 ms): the shelf's last frame stays on the panel until the game's
  * first, as it always did, and a resume's last frame is now the paused game
- * itself, never black. Past the hold, Diatom asks for a picture (LOADING),
- * which this draws off the panel and writes for it (diatom/src/loadpic.h),
- * and Diatom shows it, coming in over **load-in**: the launcher may not
- * present while a game has the display, so what moves is Diatom's.
+ * itself, never black. As the load starts Diatom asks for a picture
+ * (LOADING), which this draws off the panel and writes for it
+ * (diatom/src/loadpic.h) while the hold runs, stopping at once when the
+ * load's RUNNING or an ERROR comes (plat_resident_load_over); past the hold Diatom shows
+ * it, coming in over **load-in**: the launcher may not present while a game
+ * has the display, so what moves is Diatom's.
  *
  * My picks in the loading lab (2026-11-30): after 500 ms; a start's cover
  * zooms in and stays (the lab's zoom option at its end, which is all a
@@ -43,8 +45,9 @@ void loadstate_start(app *a, char *keys, size_t n);
  * the launcher's last frame (the paused one) and before what the resume
  * does (LOAD, RESET) and RESUME. Lets the display go. */
 void loadstate_resume(app *a, loadstate_resume_kind kind);
-/* Diatom's LOADING (plat_resident_on_loading): the picture for the start
- * or resume last begun, `w` x `h`, written to `path` for request `seq` */
+/* Diatom's LOADING (plat_resident_on_loading), as a load starts: the
+ * picture for the start or resume last begun, `w` x `h`, written to `path`
+ * for request `seq`; nothing written once the load has ended */
 void loadstate_answer(const char *path, int w, int h, unsigned seq, const char *stage);
 
 /* The picture as Diatom shows it once it has come in, drawn into the

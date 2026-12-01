@@ -726,7 +726,7 @@ CONFIRM_QUESTIONS = (
     "screenshot-delete", "media-video-delete", "sgdb-unlink", "ss-unlink", "snaps-delete-all",
     "reset-buttons-game", "reset-buttons-all", "usb-offer", "dl-sign-out", "dl-delete-videos",
     "dl-delete-cheats", "dl-delete-sets", "dl-sys-videos", "dl-sys-sets", "dl-sys-cheats", "bt-forget",
-    "link-gambatte")
+    "link-gambatte", "update-test")
 for _q in CONFIRM_QUESTIONS:
     EXTRA.setdefault("ask-" + _q, ("demo", "PS1", ["--ask", _q]))
 # System Update (DESIGN.md 11.17, 2026-11-11): What's New scrolled to its
@@ -1775,8 +1775,36 @@ UPDATE_STATES = {
     "update-space-old": ("state space\nversion 0.2.0\ndownload 14200000\ntime {now}\n", True),
     "update-available-offline": ("state available\nversion 0.1.1\ndownload 83000000\nkind system\ntime {now}\n", False),
     "update-ready": ("state ready\nversion 0.1.1\nkind system\ntime {now}\n", True),
+    # The update channel (docs/updates.md, "Channels"): a test build on
+    # Stable waits for a newer stable release, said where the bar goes
+    # (UPDATE_VERSION's installed version); and the Test channel, said there
+    "update-stable-waits": ("state uptodate\nversion 1.1.0\ntime {now}\n", True),
+    "update-test-channel": ("state available\nversion 1.1.1-rc.8\ndownload 14200000\nchannel test\n"
+                            "time {now}\n", True),
 }
 EXTRA.update({name: ("demo", "PS1", ["--update"]) for name in UPDATE_STATES})
+# The installed version a state's shot stands on (the card's ZyperOS/VERSION),
+# 0.1.0 for every other shot
+UPDATE_VERSION = {"update-stable-waits": "1.1.1-rc.7"}
+SHOT_SETTINGS["update-test-channel"] = {"update_channel": "test"}
+# MENU > Update Channel on Test (the System tab, on its row) and About
+# ZyperOS's row that says it
+EXTRA.setdefault("menu-update-channel-test", ("demo", "PS1", ["--menu-tab", "4", "--menu", "Update Channel"]))
+# ...and on Stable, the default, so its value is drawn too
+EXTRA.setdefault("menu-update-channel", ("demo", "PS1", ["--menu-tab", "4", "--menu", "Update Channel"]))
+SHOT_SETTINGS["menu-update-channel-test"] = {"update_channel": "test"}
+EXTRA.setdefault("about-0-test-channel", ("demo", "PS1", ["--about", "0"]))
+SHOT_SETTINGS["about-0-test-channel"] = {"update_channel": "test"}
+# The shots whose card has the update program (a stand-in that does
+# nothing), which MENU's System Update and Update Channel rows and About's
+# need (src/main.c, up_have)
+UPDATE_PROGRAM = {"menu-update-channel-test", "menu-update-channel", "about-0-test-channel"}
+# ...and up to date there, so System Update's row says the installed version
+# (with an update found, its value "0.1.1 disponible" cuts the row's label
+# on the Brick and the Smart Pro in Spanish, Portuguese, French, Japanese and
+# Italian: that row's own fit, not the channel's)
+UPDATE_STATUS_FOR = {"menu-update-channel-test": "state uptodate\nversion 0.1.0\ntime {now}\n",
+                     "menu-update-channel": "state uptodate\nversion 0.1.0\ntime {now}\n"}
 
 # About's Details with a battery (src/about.c): the full charge never measured
 # (charge_full_learned 0, as the Pixel 2's kernel says until its first
@@ -2111,6 +2139,15 @@ def run_language(code, shots, binary, keep, theme="light", device="pixel2", firs
             # A state of the update page: its status, with or without a network
             up = card / "userdata/update"
             source = up / "source"
+            version = card / "ZyperOS/VERSION"
+            if version.exists():
+                version.write_text(UPDATE_VERSION.get(name, "0.1.0") + "\n")
+            program = card / "ZyperOS/zyperos-update"
+            if name in UPDATE_PROGRAM:
+                program.write_text("#!/bin/sh\nexit 0\n")
+                program.chmod(0o755)
+            elif program.exists():
+                program.unlink()
             if name in UPDATE_STATES:
                 text, net = UPDATE_STATES[name]
                 (up / "status").write_text(text.format(now=int(time.time())))
@@ -2120,7 +2157,7 @@ def run_language(code, shots, binary, keep, theme="light", device="pixel2", firs
                     source.unlink()
             elif up.is_dir():
                 # Back to the demonstration card's own, for the shots after
-                (up / "status").write_text(R.UPDATE_STATUS)
+                (up / "status").write_text(UPDATE_STATUS_FOR.get(name, R.UPDATE_STATUS).format(now=int(time.time())))
                 source.write_text("file:///nonexistent\n")
             target = out / (name + ".png")
             # The tutorial and the battery's screens draw no status corner

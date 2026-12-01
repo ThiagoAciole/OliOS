@@ -412,7 +412,7 @@ static void fixed_and_facts(void)
 		text[got] = '\0';
 		CHECK(ur_fixed_role(text) && !strcmp(ur_fixed_role(text), "host"), "the R36S's port is a host for good");
 		CHECK(got < sizeof text - 1, "the R36S's file fits usbrole's room for it");
-		CHECK(ur_default(text, "FACTS_REGULATORS", out, sizeof out) && !strcmp(out, "otg_switch usb_midu"),
+		CHECK(ur_default(text, "FACTS_REGULATORS", out, sizeof out) && !strcmp(out, "vcc_host usb_midu otg_switch"),
 		      "the R36S's facts name its port's regulators: '%s'", out);
 		CHECK(ur_default(text, "FACTS_PX30_USB2PHY", out, sizeof out) && !strcmp(out, "0xff2c0000"),
 		      "the R36S's facts name its USB2 PHY's GRF: '%s'", out);

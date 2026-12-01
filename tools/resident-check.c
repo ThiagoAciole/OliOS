@@ -8,7 +8,9 @@
  * EXIT before the answer: px2-open's quit, a crash) is not eaten, but left
  * for the wait loop, whose plat_resident_wait then says the game is over.
  * A crash's EXIT lets the socket go, so the launcher starts a new resident.
- * And the pid file a resident the launcher started again is written to
+ * A start whose load fails after its LOADING: the ERROR stops the loading
+ * picture's drawing (plat_resident_load_over) as a RUNNING does. And the pid
+ * file a resident the launcher started again is written to
  * (plat_resident_note_pid). No SDL window: SDL_GetTicks only. */
 #include <signal.h>
 #include <stdio.h>
@@ -231,8 +233,13 @@ static void fake_game(int listener)
 	}
 }
 
+/* What the fake below says to a STEP line (a check's own, no command of
+ * Diatom's): nothing, unless a check sets it before the fork */
+static const char *refusing_later = "";
+
 /* A Diatom whose core would not load: it answers a RUN with the ERROR its
- * real one sends (diatom/src/corefail.h), and any other line with nothing */
+ * real one sends (diatom/src/corefail.h), a STEP with refusing_later, and
+ * any other line with nothing */
 static void fake_refusing(int listener, const char *error)
 {
 	char buf[1024];
@@ -250,10 +257,39 @@ static void fake_refusing(int listener, const char *error)
 		while ((nl = memchr(buf, '\n', used))) {
 			size_t len = (size_t)(nl - buf) + 1;
 
-			if (!strncmp(buf, "RUN\t", 4) && write(c, error, strlen(error)) != (ssize_t)strlen(error)) _exit(1);
+			if (!strncmp(buf, "RUN\t", 4)) {
+				if (write(c, error, strlen(error)) != (ssize_t)strlen(error)) _exit(1);
+			} else if (!strncmp(buf, "STEP\n", 5)) {
+				if (*refusing_later &&
+				    write(c, refusing_later, strlen(refusing_later)) != (ssize_t)strlen(refusing_later))
+					_exit(1);
+			}
 			memmove(buf, buf + len, used - len);
 			used -= len;
 		}
+	}
+}
+
+/* The loading picture's drawing (src/loadstate.c's loadstate_answer), as the
+ * launcher's: how often it began, and, when it asks the fake Diatom for a
+ * line first (`loading_asks`), how many of its steps it took before
+ * plat_resident_load_over said the load had ended, at most LOADING_STEPS.
+ * A step is 1 ms here; on a Pixel 2 the whole drawing is 170 to 340 ms. */
+#define LOADING_STEPS SYNC_MS
+static int loading_began, loading_steps;
+static bool loading_asks, loading_stopped;
+
+static void drew_loading(const char *path, int w, int h, unsigned seq, const char *stage)
+{
+	(void)path; (void)w; (void)h; (void)seq; (void)stage;
+	loading_began++;
+	loading_steps = 0;
+	loading_stopped = false;
+	if (loading_asks) plat_resident_line("STEP");
+	while (loading_steps < LOADING_STEPS) {
+		if ((loading_stopped = plat_resident_load_over())) return;
+		loading_steps++;
+		usleep(1000);
 	}
 }
 
@@ -460,6 +496,42 @@ int main(void)
 		CHECK(r == RES_DEAD, "a refusal, left untaken");
 		r = refused_by("", &e, &got, 2);
 		CHECK(!got, "a new game starts with nothing left over from the last");
+	}
+
+	/* A load that failed after its LOADING (src/loadstate.h): the ERROR ends
+	 * the drawing of its picture as a RUNNING does, at once, nothing drawn
+	 * for a game that never started. It was drawn in full first, 170 to 340
+	 * ms on a Pixel 2, as plat_resident_load_over looked for RUNNING and
+	 * EXIT alone. */
+	printf("a start whose load failed after it asked for its picture:\n");
+	{
+		plat_start_error e;
+		bool got;
+		int r;
+
+		plat_resident_on_loading(drew_loading);
+		loading_began = 0;
+		loading_asks = false;
+		r = refused_by("LOADING\tpath=/tmp/loading.dtld\tw=640\th=480\tseq=7\tstage=load\n"
+		               "ERROR\tcode=core_load\tmsg=/c/x_libretro.so\twhy=library\tname=libfoo.so.2\tversion=\n",
+		               &e, &got, 0);
+		CHECK(r == RES_DEAD && got && !strcmp(e.why, "library"), "the game never started, and why is kept");
+		CHECK(loading_began == 0, "LOADING, its ERROR behind it: the picture is not begun (none made)");
+
+		/* The ERROR comes while it draws: the fake says it to the line the
+		 * drawing sends, so it comes after the drawing began */
+		loading_began = 0;
+		loading_asks = true;
+		refusing_later = "ERROR\tcode=core_load\tmsg=/c/x_libretro.so\twhy=library\tname=\tversion=\n";
+		r = refused_by("LOADING\tpath=/tmp/loading.dtld\tw=640\th=480\tseq=8\tstage=load\n", &e, &got, 0);
+		refusing_later = "";
+		loading_asks = false;
+		CHECK(loading_began == 1, "LOADING alone: the picture is begun");
+		CHECK(loading_stopped && loading_steps < LOADING_STEPS,
+		      "an ERROR while it draws stops it at its next step, not at its end");
+		if (!loading_stopped) printf("         it took all %d steps\n", loading_steps);
+		CHECK(r == RES_DEAD, "and the wait loop still reads the ERROR: the game never started");
+		plat_resident_on_loading(NULL);
 	}
 
 	/* The pid file a resident the launcher started again goes in, where

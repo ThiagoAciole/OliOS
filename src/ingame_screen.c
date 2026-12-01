@@ -2691,8 +2691,12 @@ static menu_result gm_key(app *a, void *ctx, in_button key, int sel)
 		sysview *sv = &a->view[a->sys_cursor];
 		const system_cfg *q = &a->sys.systems[shelf_owner(a, a->sys_cursor, sv->cursor)];
 
-		/* Live OPTIONS from the resident, over the paused game */
-		coreopts_page(a, q->tag, q->core, c->bg);
+		/* Live OPTIONS from the resident, over the paused game; X on the
+		 * page is Quit, as on this menu's rows (gm_x_row) */
+		if (coreopts_page(a, q->tag, q->core, c->bg)) {
+			gm_quit();
+			return MENU_DONE;
+		}
 		break;
 	}
 	case GM_PLAYER2:

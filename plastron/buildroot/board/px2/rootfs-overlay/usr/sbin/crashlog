@@ -392,8 +392,12 @@ if [ -n "$text" ]; then
 	if [ -n "$dumps" ]; then
 		# The watchdog's first stage, its pre-timeout interrupt, panics
 		# (the Pixel 2's dw_wdt): a watchdog's, not a panic of its own
+		# hung_task's own line ("INFO: task NAME:PID blocked for more
+		# than N seconds."), not the word: the kernel's line at the start
+		# of a console has sysctl.kernel.hung_task_panic=1
+		# (boot-prelude.cmd), and every panic with it read as a T
 		if grep -q 'watchdog pretimeout event' "$text"; then why=W
-		elif grep -q -E 'blocked for more than|hung_task' "$text"; then why=T
+		elif grep -q -E 'blocked for more than [0-9]+ seconds' "$text"; then why=T
 		elif ! grep -q 'mmcblk0: p' "$text" &&
 		     grep -q -E 'Waiting for root device|Cannot open root device|Unable to mount root' "$text"; then why=R
 		else why=P

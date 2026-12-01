@@ -175,6 +175,14 @@ printf '<3>[  243.1] INFO: task zyperos.elf:412 blocked for more than 120 second
 printf '[    0.720000] zyboot: stage=L1\n[  243.2] Kernel panic - not syncing: hung_task: blocked tasks\n' > "$T/pstore/console-ramoops-0"
 run
 summary_is "hung_task's panic" T L1 243.2
+# The kernel's line from the start holds the hung_task settings
+# (boot-prelude.cmd's sysctl.kernel.hung_task_panic=1): a console from the
+# start is an oops's P, not a T. Every report said T (a Pixel 2, 2026-11-30).
+fresh
+printf '<1>[    2.190511] Unable to handle kernel NULL pointer dereference at virtual address 00000000000000f1\n<0>[    2.193607] Kernel panic - not syncing: Oops: Fatal exception in interrupt\n' > "$T/pstore/dmesg-ramoops-0"
+printf '[    0.000000] Kernel command line: root=/dev/mmcblk0p2 panic=10 sysctl.kernel.hung_task_timeout_secs=60 sysctl.kernel.hung_task_panic=1\n[    1.989294] zyperos: first frame at 1.987 s\n[    2.193607] Kernel panic - not syncing: Oops: Fatal exception in interrupt\n' > "$T/pstore/console-ramoops-0"
+run
+summary_is "an oops, the hung_task settings on the kernel's line" P H 2.193607
 fresh
 printf '<4>[   20.43] Waiting for root device /dev/mmcblk0p2...\n<0>[   20.44] VFS: Cannot open root device "mmcblk0p2"\n<0>[   20.45] Kernel panic - not syncing: VFS: Unable to mount root fs\n' > "$T/pstore/dmesg-ramoops-0"
 run
