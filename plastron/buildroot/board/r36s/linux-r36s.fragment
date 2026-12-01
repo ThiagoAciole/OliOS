@@ -23,3 +23,9 @@ CONFIG_DRM_PANEL_SITRONIX_ST7703=y
 CONFIG_DRM_CLIENT_LOG=y
 CONFIG_DRM_CLIENT_DEFAULT_LOG=y
 CONFIG_DRM_CLIENT_DEFAULT="log"
+
+# The DC port's charger line (rk3326-gameconsole-r36s-zyperos.dts,
+# dc-charger): gpio0 PB3, the stock tree's dc_det_gpio, as mainline's
+# gpio-charger, whose online the launcher reads for the charging it shows.
+# The Pixel 2 charges through the RK817's own input and has no such line.
+CONFIG_CHARGER_GPIO=y

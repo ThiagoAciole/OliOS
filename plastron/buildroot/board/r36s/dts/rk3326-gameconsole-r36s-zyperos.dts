@@ -33,6 +33,32 @@
 };
 
 /*
+ * The DC port, the R36S's charging port, on a line of its own: gpio0 PB3,
+ * high with a charger in. Its stock tree (rk3326-rg351mp-linux.dtb, which its
+ * card boots, and every genuine board's tree in dArkOSen-R36S) gives that
+ * line to the BSP charger as dc_det_gpio = <&gpio0 RK_PB3 GPIO_ACTIVE_HIGH>,
+ * as a plain GPIO with no pull (its pmic_int pins); the BSP driver
+ * (rk817_charger.c, rk817_charge_get_dc_state) counts a charger in while the
+ * line reads its level, 1 for a flag that is not ACTIVE_LOW, and says so as
+ * its "ac" supply, of type Mains, online. Mainline's rk817_charger reads only
+ * the RK817's own plug-in bit and has no such line, so nothing said the DC
+ * port was in. Mainline's way to say it: a gpio-charger, its supply named
+ * after this node, dc-charger, online while the line is high; the launcher
+ * reads it (src/device/r36s.c, RK_DC_ONLINE). The stock tree has no line for
+ * the charge's state, so no charge-status-gpios. The pin's setting is
+ * ROCKNIX's dc_det, which it defines and gives nothing.
+ */
+/ {
+	dc_charger: dc-charger {
+		compatible = "gpio-charger";
+		charger-type = "mains";
+		gpios = <&gpio0 RK_PB3 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&dc_det>;
+	};
+};
+
+/*
  * The PX30's watchdog, px30.dtsi's, disabled there and in ROCKNIX's tree: on,
  * as on the Pixel 2 (rk3326s-gkd-pixel2.dts). The R36S boots the Pixel 2's
  * U-Boot, which starts it (board/px2/u-boot/px2.config: 30 s asked, one TOP

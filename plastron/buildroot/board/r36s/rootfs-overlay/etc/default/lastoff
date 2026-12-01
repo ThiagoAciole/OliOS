@@ -1,0 +1,8 @@
+# plastron's lastoff (package/zyperos/zyperos-lastoff), the last step of a
+# power-off ZyperOS asked for, on the R36S: its charger is the DC port, read
+# on its own line (the device tree's dc-charger, a gpio-charger on gpio0 PB3,
+# the stock tree's dc_det_gpio), which the RK817's plug-in bit does not
+# follow. With a charger in by the end, the R36S restarts instead, and
+# ZyperOS finds launch.sh's off-pending and the cable and shows its charging
+# screen, as a power-off on the charger does from the launcher.
+ONLINE=/sys/class/power_supply/dc-charger/online

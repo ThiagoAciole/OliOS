@@ -55,15 +55,13 @@
 #ifndef RK_JACK
 #define RK_JACK          1
 #endif
-/* Whether the battery's own "Charging" also says the handheld is on its
- * charger when the RK817's input says it is not (RK_DC_CHARGING 1): the
- * R36S charges from a DC port its stock device tree watches on a GPIO of
- * its own (the BSP charger's dc_det_gpio, gpio0 PB3), which mainline's
- * rk817_charger does not read, and its charging showed nowhere (Sylver,
- * 2026-11-27). "Charging" is the charger at work with the current into the
- * battery, so it never says so off the cable. */
-#ifndef RK_DC_CHARGING
-#define RK_DC_CHARGING   0
+/* A charger input of the board's own beside the RK817's, its power supply's
+ * online file (RK_DC_ONLINE), or none: the cable is in when either says so.
+ * The R36S charges from a DC port its device tree watches on a GPIO of its
+ * own, a gpio-charger (plastron's rk3326-gameconsole-r36s-zyperos.dts), which
+ * the RK817's plug-in bit does not follow. */
+#ifndef RK_DC_ONLINE
+#define RK_DC_ONLINE     NULL
 #endif
 
 #include <dirent.h>
@@ -2500,6 +2498,22 @@ bool plat_chip_temp(int *mc)
 
 /* ---- charging ---- */
 
+#define RK817_ONLINE "/sys/class/power_supply/rk817-charger/online"
+
+/* The cable: 1 in, 0 out, -1 unreadable. The RK817's input, or the board's
+ * own charger input where it has one (RK_DC_ONLINE): in when either says so. */
+static int charger_online(void)
+{
+	int v = read_int(RK817_ONLINE);
+	const char *dc = RK_DC_ONLINE;
+	int d;
+
+	if (!dc) return v;
+	d = read_int(dc);
+	if (d == 1 || v == 1) return 1;
+	return v == 0 || d == 0 ? 0 : -1;
+}
+
 /* What a charger is, from the USB PHY's BC1.2 answer, which plastron's DT
  * hands the charger as an extcon (leds-charging, 2026-11-05): DCP a wall
  * charger, SDP or CDP a computer. rk817-charger's own usb_type is no help: it
@@ -2547,15 +2561,16 @@ bool plat_charge_read(ch_reading *r)
 	r->now_mah = v >= 0 ? v / 1000 : -1;
 	v = read_int("/sys/class/power_supply/battery/charge_full");
 	r->full_mah = v > 0 ? v / 1000 : -1;
-	r->online = read_int("/sys/class/power_supply/rk817-charger/online") == 1;
+	r->online = charger_online() == 1;
 	if ((fd = open("/sys/class/power_supply/battery/status", O_RDONLY | O_CLOEXEC)) >= 0) {
 		n = read(fd, st, sizeof st - 1);
 		close(fd);
 		st[n > 0 ? n : 0] = '\0';
 		r->full = !strncmp(st, "Full", 4);
-		/* plastron's rk817 says so while the charge limit holds it */
-		r->held = r->online && !strncmp(st, "Not charging", 12);
-		if (RK_DC_CHARGING && !r->online && !strncmp(st, "Charging", 8)) r->online = true;
+		/* plastron's rk817 says so while the charge limit holds it, and
+		 * only with its own input in: a board's own charger input alone
+		 * (RK_DC_ONLINE) is no limit's hold */
+		r->held = read_int(RK817_ONLINE) == 1 && !strncmp(st, "Not charging", 12);
 	}
 	r->kind = r->online ? charge_kind() : CH_UNKNOWN;
 	return true;
@@ -2619,15 +2634,6 @@ const char *plat_battery_info_path(void)
 	return dir && *dir ? dir : "/sys/class/power_supply/battery";
 }
 
-/* The battery's status reads "Charging" (RK_DC_CHARGING) */
-static bool battery_charging(void)
-{
-	char st[16] = "";
-
-	return file_head("/sys/class/power_supply/battery/status", st, sizeof st) > 0 &&
-	       !strncmp(st, "Charging", 8);
-}
-
 bool plat_battery(int *pct, bool *charging)
 {
 	int fake = read_int("/tmp/zyperos_fake_batt");
@@ -2649,8 +2655,7 @@ bool plat_battery(int *pct, bool *charging)
 		 * rk817_charger says Discharging on the cable with a full battery,
 		 * and Auto Off powered a plugged-in device down, twice on
 		 * 2026-11-04. */
-		v = read_int("/sys/class/power_supply/rk817-charger/online");
-		if (RK_DC_CHARGING && v == 0 && battery_charging()) v = 1;
+		v = charger_online();
 		if (v == 0 || v == 1) {
 			*charging = charging_from(v, NULL);
 			return true;
