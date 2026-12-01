@@ -137,6 +137,13 @@ typedef struct device_profile {
 	 * host for the other (usbrole) and the gadget at 10.42.0.1 (link.h) */
 	bool link_cable;
 	bool usb_shared_port;    /* one port for the computer and accessories */
+	/* Its battery charges through a charger the system cannot stop: the
+	 * R36S's DC port feeds one of its own, beside the RK817's, which says
+	 * CHRG_OFF with nothing on its input while the battery takes the charge
+	 * (docs/devices/r36s.md, "Charging"). No Charge Limit row then
+	 * (DESIGN.md 11.26), and no limit set. False, the default, offers it
+	 * wherever the charger's driver has one (plat_charge_limit_supported) */
+	bool no_charge_limit;
 	/* A gamma table between the frame and the panel, per channel, that
 	 * MENU > Display > Screen Colors sets (src/panelgamma.h): the Pixel 2's VOP */
 	bool screen_colors;

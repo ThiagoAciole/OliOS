@@ -3045,9 +3045,20 @@ static int charge_limit_load(void)
 {
 	int v = db_get_int(db_dev(), "chargelimit", 0), k;
 
+	/* A limit kept where none can hold is none: no "Kept at" and no time
+	 * to it on the charging screen, no plug in the corner */
+	if (!charge_limit_offered()) return 0;
 	for (k = 0; k < CHARGE_LIMITS_COUNT; k++)
 		if (CHARGE_LIMITS[k] == v) return v;
 	return 0;
+}
+
+/* Whether this handheld offers Charge Limit: its charger's driver can stop
+ * short (plat_charge_limit_supported) and nothing else charges the battery
+ * (the profile's no_charge_limit, the R36S's DC charger) */
+bool charge_limit_offered(void)
+{
+	return !plat_profile()->no_charge_limit && plat_charge_limit_supported();
 }
 
 /* The limit in force: 0 for none, Off or a full charge asked for */
@@ -3061,7 +3072,7 @@ void charge_limit_apply(void)
 {
 	int l = charge_limit_now();
 
-	if (plat_charge_limit_supported()) plat_charge_limit_set(l ? l : 100);
+	if (charge_limit_offered()) plat_charge_limit_set(l ? l : 100);
 }
 
 /* A full charge, this time: the limit off until the cable comes out */

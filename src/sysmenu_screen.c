@@ -1155,7 +1155,7 @@ int menu_build(app *a, screen_id screen, int sys,
 	u.no_lights = !plat_side_light_parts();
 	u.no_rumble = !plat_has_rumble();
 	u.no_screen_colors = !plat_screen_colors_here();
-	u.no_charge_limit = !plat_charge_limit_supported();
+	u.no_charge_limit = !charge_limit_offered();
 	u.charge_limit = g_charge_limit;
 	u.no_usb_power = !usb_power_offered();
 	u.usb_auto = g_usb_auto;
@@ -2765,7 +2765,7 @@ menu_result sysmenu_key(app *a, void *ctx, in_button key, int sel)
 		               .no_developer = !dev_offered(),
 		               .no_lights = !plat_side_light_parts(),
 		               .no_screen_colors = !plat_screen_colors_here(),
-		               .no_charge_limit = !plat_charge_limit_supported(),
+		               .no_charge_limit = !charge_limit_offered(),
 		               .no_usb_power = !usb_power_offered(),
 		               .no_usb_wait = !usb_wait_row(),
 		               /* the same rule as the build's (menu_build): a card with
@@ -3095,7 +3095,7 @@ void zyperos_menu_for(app *a, int screen)
 		               .no_developer = !dev_offered(),
 		               .no_lights = !plat_side_light_parts(),
 		               .no_screen_colors = !plat_screen_colors_here(),
-		               .no_charge_limit = !plat_charge_limit_supported(),
+		               .no_charge_limit = !charge_limit_offered(),
 		               .no_usb_power = !usb_power_offered(),
 		               .no_usb_wait = !usb_wait_row(),
 		               .update = up_have() ? "" : NULL,

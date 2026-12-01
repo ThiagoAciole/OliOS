@@ -77,6 +77,33 @@ grep -qx "ONLINE=$ONLINE" $B/rootfs-overlay/etc/default/lastoff &&
 	ok "lastoff reads the DC port ($B/rootfs-overlay/etc/default/lastoff)" ||
 	bad "board/r36s's etc/default/lastoff does not say ONLINE=$ONLINE"
 
+# 5. No Charge Limit: the DC port feeds a charger of its own, which nothing
+# can stop (test.8: the RK817's charger CHRG_OFF and its input at 0 V while
+# the battery's current stopped being negative), so the profile hides the row
+# and the launcher sets no limit. Every other handheld keeps the default.
+grep -q '^	\.no_charge_limit = true,' src/device/r36s_profile.c &&
+	ok "the R36S's profile offers no Charge Limit (no_charge_limit)" ||
+	bad "src/device/r36s_profile.c does not set .no_charge_limit = true"
+for f in src/device/*_profile.c; do
+	[ "$f" = src/device/r36s_profile.c ] && continue
+	grep -q 'no_charge_limit' "$f" && bad "$f sets no_charge_limit: only the R36S's DC charger has no limit"
+done
+M=src/main.c
+mfn() { awk -v f="$1" 'index($0, f) == 1 { on = 1 } on { print } on && /^}/ { exit }' "$M"; }
+mfn 'bool charge_limit_offered(void)' | grep -q 'return !plat_profile()->no_charge_limit && plat_charge_limit_supported();' &&
+	ok "charge_limit_offered takes the profile's fact and the driver's file" ||
+	bad "main.c's charge_limit_offered does not read no_charge_limit and plat_charge_limit_supported"
+mfn 'static int charge_limit_load(void)' | grep -q 'if (!charge_limit_offered()) return 0;' &&
+	ok "a limit saved where none is offered loads as Off" ||
+	bad "charge_limit_load does not return 0 where no limit is offered"
+mfn 'void charge_limit_apply(void)' | grep -q 'if (charge_limit_offered()) plat_charge_limit_set' &&
+	ok "charge_limit_apply sets the driver's limit only where it is offered" ||
+	bad "charge_limit_apply does not go through charge_limit_offered"
+[ "$(grep -c 'no_charge_limit = !charge_limit_offered()' src/sysmenu_screen.c)" = 3 ] &&
+	! grep -q 'plat_charge_limit_supported' src/sysmenu_screen.c &&
+	ok "MENU's Charge Limit row follows charge_limit_offered, all three places" ||
+	bad "src/sysmenu_screen.c does not hide the row by charge_limit_offered in its three places"
+
 if [ "$fails" -gt 0 ]; then
 	echo "dc-charger-check: $fails failed"
 	exit 1

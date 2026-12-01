@@ -102,6 +102,12 @@ const device_profile device_profile_r36s = {
 	/* Its OTG port is for the computer and accessories alike; its DC port
 	 * charges */
 	.usb_shared_port = true,
+	/* No Charge Limit: its DC port feeds a charger of its own, beside the
+	 * RK817's, and no line in its stock tree turns it off. With a charger
+	 * in, the RK817's charger says CHRG_OFF and its input reads 0 V while
+	 * the battery's current stops being negative (test.8, 2026-11-30), so the
+	 * RK817's limit holds nothing (docs/devices/r36s.md, "Charging") */
+	.no_charge_limit = true,
 	/* The PX30 VOP's gamma table, as the Pixel 2's (the same display
 	 * block), not yet tried on an R36S */
 	.screen_colors = true,

@@ -3819,8 +3819,13 @@ lithium battery ages slower when it is not kept full.
 ring, as Side Lights is. Only where the charger can stop short: plastron's
 rk817 driver on the GKD Pixel 2 (`charge_control_end_threshold`), and its
 AXP2202 driver on the TrimUI Brick (kernel patch 0047, 1.1.1: the USB input
-held to 100 mA the same way, the same band), which at
-the limit lets the cable give only 80 mA, less than the handheld draws, so
+held to 100 mA the same way, the same band). Not on the R36S: its DC port
+feeds a charger of its own, beside the RK817's, that nothing in the system
+can stop (docs/devices/r36s.md, "Charging"), so its profile says
+`no_charge_limit` and the row is not there, and a limit kept on its card is
+read as Off. The default offers it, so every other handheld is as before.
+The drivers that have one at
+the limit let the cable give only 80 mA, less than the handheld draws, so
 the battery takes no charge and slowly gives the rest, and 2 points under it
 (`charge_control_start_threshold`) charges again: the battery holds between
 the limit minus 2 and the limit, 78 to 80% at 80%, it does not sit full all

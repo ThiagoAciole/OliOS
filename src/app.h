@@ -387,7 +387,9 @@ void port_quiet_hand(bool pico8);
  * false over any other (src/main.c) */
 bool port_mp4_ready(app *a);
 
-/* Charge Limit, and the one full charge asked for past it */
+/* Charge Limit, and the one full charge asked for past it; offered where the
+ * charger's driver has one and the profile allows it */
+bool charge_limit_offered(void);
 int  charge_limit_now(void);
 void charge_full_once(void);
 void charge_full_end(void);
