@@ -17,6 +17,17 @@ CLOSED_DIR=${CLOSED_DIR:-/boot/closed}
 
 mark() { echo "$(cut -d' ' -f1 /proc/uptime) $1" >> /tmp/boot-times; }
 
+# The DRAM's clock and per-unit DX delays as the boot loader set them, from
+# its device tree node (U-Boot's /dram, with the names TrimUI's boot loader
+# gives them: dram_clk, dram_tpr11, dram_tpr12, one big-endian cell each);
+# nothing when the boot loader gives none. Its argument is the node's
+# folder (ZyperOS's tools/smartpro-board-check.sh gives its own).
+dram_values() {
+	[ -r "$1/dram_tpr11" ] && [ -r "$1/dram_tpr12" ] && [ -r "$1/dram_clk" ] || return 0
+	cell() { od -An -tx1 "$1" | tr -d ' \n'; }
+	echo "$(printf %d "0x$(cell "$1/dram_clk")") MHz, dram_tpr11 0x$(cell "$1/dram_tpr11"), dram_tpr12 0x$(cell "$1/dram_tpr12")"
+}
+
 # The Brick's closed files on the card, each the size its list says: the
 # PowerVR driver and the XR829 firmware, the player's own copy, which the
 # ZyperOS Installer puts in the boot partition's closed/ and the system links
@@ -61,6 +72,12 @@ start() {
 		echo "panel: $panel" > /tmp/splash-say
 		mark "panel: $panel"
 	fi
+
+	# The DRAM values this unit runs with (the Smart Pro's boot loader scans
+	# its DX delays at every start, board/smartpro/u-boot/patches/0002),
+	# kept with the start's marks, so a tester's log pack has them
+	dram=$(dram_values /proc/device-tree/dram)
+	[ -n "$dram" ] && mark "dram: $dram"
 
 	# The boot partition, read-only at /boot, before anything loads from it:
 	# the GPU's driver its firmware, ZyperOS's libraries the rest. System

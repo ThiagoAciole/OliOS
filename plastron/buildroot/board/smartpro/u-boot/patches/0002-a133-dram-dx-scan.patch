@@ -1,0 +1,479 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tarik Caramanico
+Subject: [PATCH] The Smart Pro's DX delays found on each unit: SPL scans
+ TPR11 (write) and TPR12 (read) per byte lane at every start, as TrimUI's
+ boot0 does, and takes the middle of each lane's window, where it wrote
+ the values one unit's boot0 left. Every step is the driver's own full
+ setup with one value changed and a DRAM test through the CPU; the
+ result is checked at both ends of DRAM, then the configured values, then
+ all again at 672 MHz. SPL logs the windows and the values; U-Boot proper
+ reads them back and puts them in the kernel's /dram node (dram_clk,
+ dram_tpr11, dram_tpr12, boot0's names). DRAM_SUNXI_A133_DX_SCAN and
+ DRAM_SUNXI_A133_FALLBACK_CLK, the Smart Pro's defconfig only
+
+---
+--- a/arch/arm/include/asm/arch-sunxi/dram_sun50i_a133.h
++++ b/arch/arm/include/asm/arch-sunxi/dram_sun50i_a133.h
+@@ -17,13 +17,21 @@ enum sunxi_dram_type {
+ 	SUNXI_DRAM_TYPE_LPDDR4
+ };
+ 
+-static inline int ns_to_t(int nanoseconds)
++static inline int ns_to_t_at(unsigned int clk, int nanoseconds)
+ {
+-	const unsigned int ctrl_freq = CONFIG_DRAM_CLK / 2;
++	const unsigned int ctrl_freq = clk / 2;
+ 
+ 	return DIV_ROUND_UP(ctrl_freq * nanoseconds, 1000);
+ }
+ 
++/*
++ * Cycles at the clock the controller is being set up for (para->clk, in
++ * scope in every mctl_set_timing_params()), not CONFIG_DRAM_CLK: with
++ * DRAM_SUNXI_A133_DX_SCAN, SPL may set it up at a lower clock, and the
++ * refresh interval and the other times must stay times.
++ */
++#define ns_to_t(nanoseconds)	ns_to_t_at(para->clk, nanoseconds)
++
+ /* MBUS part is largely the same as in H6, except for one special register */
+ #define MCTL_COM_UNK_008	0x008
+ /* NOTE: This register has the same importance as mctl_ctl->clken in H616 */
+@@ -125,6 +133,24 @@ check_member(sunxi_mctl_ctl_reg, unk_0x4240, 0x4240);
+ #define TPR10_READ_TRAINING	BIT(22)
+ #define TPR10_WRITE_TRAINING	BIT(23)
+ 
++/*
++ * The DX delay registers TPR11 (DX_BIT_DELAY1) and TPR12 (DX_BIT_DELAY0)
++ * set, one 6-bit value per byte lane (mctl_phy_dx_delay_compensation()):
++ * each lane's first DQ, which its other DQs and DM repeat every 8 bytes,
++ * and its rank 1 copy 0xc0 on.
++ */
++#define DX_DELAY_MAX		0x3f
++#define DX_DELAY1_LANE0		0x484
++#define DX_DELAY1_LANE1		0x4d8
++#define DX_DELAY1_LANE2		0x604
++#define DX_DELAY1_LANE3		0x658
++#define DX_DELAY0_LANE0		0x480
++#define DX_DELAY0_LANE1		0x4d4
++#define DX_DELAY0_LANE2		0x600
++#define DX_DELAY0_LANE3		0x654
++#define DX_DELAY_BITS		9	/* DQ0-7, DM */
++#define DX_DELAY_RANK1		0xc0
++
+ /* MRCTRL constants */
+ #define MRCTRL0_MR_RANKS_ALL	(3 << 4)
+ #define MRCTRL0_MR_ADDR(x)	(x << 12)
+@@ -229,4 +255,7 @@ struct dram_config {
+ 	u8 bus_full_width;	/* 1 = x32, 0 = x16 */
+ };
+ 
++/* U-Boot proper: the DRAM values SPL set, into the kernel's /dram node */
++int sunxi_dram_a133_ft_fixup(void *blob);
++
+ #endif /* _SUNXI_DRAM_SUN50I_A133_H */
+--- a/arch/arm/mach-sunxi/Kconfig
++++ b/arch/arm/mach-sunxi/Kconfig
+@@ -186,6 +186,26 @@ config DRAM_SUNXI_TPR14
+ 	help
+ 	  TPR14 value from vendor DRAM settings.
+ 
++config DRAM_SUNXI_A133_DX_SCAN
++	bool "Scan the DX delays of each unit on the A133 DRAM controller"
++	depends on DRAM_SUN50I_A133
++	help
++	  SPL scans TPR11 (write) and TPR12 (read), the per-byte-lane DX
++	  delays, at every start, as the vendor's boot0 does, and takes the
++	  middle of each lane's window, checked by a DRAM test: the
++	  configured values are where it starts and what it falls back to.
++	  Takes TPR10's DX_BIT_DELAY0 and DX_BIT_DELAY1 bits. U-Boot proper
++	  puts the values used in the kernel's device tree, /dram.
++
++config DRAM_SUNXI_A133_FALLBACK_CLK
++	int "DRAM clock to try when nothing passes at DRAM_CLK"
++	depends on DRAM_SUN50I_A133
++	default 0
++	help
++	  With DRAM_SUNXI_A133_DX_SCAN: the clock in MHz SPL scans and checks
++	  again at when neither the scanned nor the configured values pass at
++	  DRAM_CLK, a multiple of 12. 0: none.
++
+ choice
+ 	prompt "DRAM PHY pin mapping selection"
+ 	default DRAM_SUNXI_PHY_ADDR_MAP_0
+--- a/arch/arm/mach-sunxi/Makefile
++++ b/arch/arm/mach-sunxi/Makefile
+@@ -9,6 +9,9 @@
+ obj-y	+= board.o
+ obj-y	+= cpu_info.o
+ obj-y	+= dram_helpers.o
++ifndef CONFIG_XPL_BUILD
++obj-$(CONFIG_DRAM_SUNXI_A133_DX_SCAN)	+= dram_sun50i_a133_fdt.o
++endif
+ obj-$(CONFIG_SUN6I_PRCM)	+= prcm.o
+ obj-$(CONFIG_SUNXI_SYSCON)	+= syscon.o
+ obj-$(CONFIG_AXP_PMIC_BUS)	+= pmic_bus.o
+--- a/arch/arm/mach-sunxi/dram_sun50i_a133.c
++++ b/arch/arm/mach-sunxi/dram_sun50i_a133.c
+@@ -25,7 +25,10 @@
+ #include <init.h>
+ #include <linux/bitops.h>
+ #include <linux/delay.h>
++#include <linux/kernel.h>
++#include <linux/sizes.h>
+ #include <log.h>
++#include <time.h>
+ 
+ #ifdef CONFIG_DRAM_SUNXI_PHY_ADDR_MAP_1
+ static const u8 phy_init[] = {
+@@ -1203,6 +1206,239 @@ static const struct dram_para para = {
+ 	.tpr14 = CONFIG_DRAM_SUNXI_TPR14,
+ };
+ 
++/*
++ * Per-unit DX delays (DRAM_SUNXI_A133_DX_SCAN). TPR11 and TPR12 are the
++ * per-byte-lane delays mctl_phy_dx_delay_compensation() writes; the
++ * vendor's boot0 scans them at every start and logs what it found
++ * ("after escan,dram_tpr11 = %x,dram_tpr12 = %x"), and values copied
++ * from one unit can sit near the edge of another unit's window. So SPL
++ * finds each lane's window on this unit and takes its middle.
++ *
++ * It uses only what this driver already does at every start: a full
++ * mctl_core_init() per candidate value, the same sequence size detection
++ * runs several times, with TPR11 or TPR12 changed, and a test that writes
++ * and reads DRAM through the CPU (SPL runs with the data cache off, so
++ * every access reaches DRAM). The PHY's own read and write training
++ * (TPR10 bits 22 and 23 on the H616) is not used: no open source shows
++ * its registers on the A133, and no Allwinner LPDDR4 parameter set in
++ * mainline turns it on.
++ */
++#define DX_SCAN_WORDS		512		/* 2 KiB a step */
++#define DX_CHECK_BYTES		(64 * 1024)	/* at each end of DRAM */
++#define DX_SCAN_MIN_WIDTH	4		/* steps; the check decides */
++
++static u32 dx_pattern(unsigned int pat, unsigned int i, ulong addr, u32 *x)
++{
++	switch (pat) {
++	case 0:		/* every DQ toggles each word */
++		return (i & 1) ? 0xffffffff : 0;
++	case 1:		/* neighbouring DQs opposite */
++		return (i & 1) ? 0xaaaaaaaa : 0x55555555;
++	case 2:		/* a walking one in each lane */
++		return 0x01010101 << (i & 7);
++	case 3:		/* a walking zero in each lane */
++		return ~(0x01010101 << (i & 7));
++	case 4:		/* each word its own address */
++		return (i & 1) ? ~(u32)addr : (u32)addr;
++	default:	/* xorshift32 */
++		*x ^= *x << 13;
++		*x ^= *x >> 17;
++		*x ^= *x << 5;
++		return *x;
++	}
++}
++
++/*
++ * Writes the patterns to words at base and reads them back: the byte lanes
++ * (bit n for lane n) that read back wrong. On a half-width bus a word's
++ * bytes 0 and 2 are lane 0's, 1 and 3 lane 1's.
++ */
++static u32 mctl_dx_lane_errors(ulong base, unsigned int words,
++			       unsigned int lanes)
++{
++	volatile u32 *mem = (volatile u32 *)base;
++	u32 bad = 0, x, lane_bad = 0;
++	unsigned int pat, i, b;
++
++	for (pat = 0; pat < 6; pat++) {
++		x = 0x2545f491;
++		for (i = 0; i < words; i++)
++			mem[i] = dx_pattern(pat, i, (ulong)&mem[i], &x);
++		x = 0x2545f491;
++		for (i = 0; i < words; i++)
++			bad |= mem[i] ^ dx_pattern(pat, i, (ulong)&mem[i], &x);
++	}
++
++	for (b = 0; b < 4; b++)
++		if (bad & (0xffu << (b * 8)))
++			lane_bad |= BIT(b % lanes);
++
++	return lane_bad;
++}
++
++static u8 mctl_dx_get(const struct dram_para *p, bool write, unsigned int lane)
++{
++	return ((write ? p->tpr11 : p->tpr12) >> (lane * 8)) & 0xff;
++}
++
++static void mctl_dx_set(struct dram_para *p, bool write, unsigned int lane,
++			u8 val)
++{
++	u32 *tpr = write ? &p->tpr11 : &p->tpr12;
++
++	*tpr = (*tpr & ~(0xffu << (lane * 8))) | (u32)val << (lane * 8);
++}
++
++/*
++ * Sweeps TPR11 (write) or TPR12 (read) from 0 to DX_DELAY_MAX in every lane
++ * at once, the other held, and sets each lane to the middle of its longest
++ * run of passing steps. A lane whose run is shorter than DX_SCAN_MIN_WIDTH
++ * keeps its value. Returns those lanes.
++ */
++static u32 mctl_dx_sweep(struct dram_para *p, const struct dram_config *config,
++			 bool write)
++{
++	unsigned int lanes = config->bus_full_width ? 4 : 2;
++	u8 run_lo[4] = { 0 }, run_len[4] = { 0 };
++	u8 best_lo[4] = { 0 }, best_len[4] = { 0 };
++	u32 bad, failed = 0;
++	unsigned int v, l;
++	const struct dram_para held = *p;
++
++	for (v = 0; v <= DX_DELAY_MAX; v++) {
++		for (l = 0; l < lanes; l++)
++			mctl_dx_set(p, write, l, v);
++
++		if (mctl_core_init(p, config))
++			bad = mctl_dx_lane_errors(CFG_SYS_SDRAM_BASE,
++						  DX_SCAN_WORDS, lanes);
++		else
++			bad = GENMASK(lanes - 1, 0);
++
++		for (l = 0; l < lanes; l++) {
++			if (bad & BIT(l)) {
++				run_len[l] = 0;
++				continue;
++			}
++			if (!run_len[l])
++				run_lo[l] = v;
++			if (++run_len[l] > best_len[l]) {
++				best_len[l] = run_len[l];
++				best_lo[l] = run_lo[l];
++			}
++		}
++	}
++
++	printf("\nDX scan %s:", write ? "write (dram_tpr11)" : "read (dram_tpr12)");
++	for (l = 0; l < lanes; l++) {
++		if (best_len[l] < DX_SCAN_MIN_WIDTH) {
++			failed |= BIT(l);
++			mctl_dx_set(p, write, l, mctl_dx_get(&held, write, l));
++			printf(" lane%u none", l);
++		} else {
++			mctl_dx_set(p, write, l, best_lo[l] + (best_len[l] - 1) / 2);
++			printf(" lane%u %02x-%02x", l, best_lo[l],
++			       best_lo[l] + best_len[l] - 1);
++		}
++	}
++
++	return failed;
++}
++
++/*
++ * The scan: read delays with the configured write delays, write delays
++ * with the read delays found, then the read delays again with those.
++ * Returns the lanes whose last pass of either delay found no window.
++ * Each delay is written only with its TPR10 bit (DX_BIT_DELAY0 for
++ * TPR12, DX_BIT_DELAY1 for TPR11), so only those are scanned.
++ */
++static u32 mctl_dx_scan(struct dram_para *p, const struct dram_config *config)
++{
++	bool rd = p->tpr10 & TPR10_DX_BIT_DELAY0;
++	bool wr = p->tpr10 & TPR10_DX_BIT_DELAY1;
++	u32 rd_failed = 0, wr_failed = 0;
++
++	if (rd)
++		rd_failed = mctl_dx_sweep(p, config, false);
++	if (wr)
++		wr_failed = mctl_dx_sweep(p, config, true);
++	if (rd && wr)
++		rd_failed = mctl_dx_sweep(p, config, false);
++
++	return rd_failed | wr_failed;
++}
++
++/* The whole set up with p's values, then a test at each end of DRAM */
++static unsigned long mctl_dx_init_checked(const struct dram_para *p,
++					  struct dram_config *config)
++{
++	unsigned int lanes, words = DX_CHECK_BYTES / 4;
++	unsigned long size;
++	ulong top;
++
++	mctl_auto_detect_dram_size(p, config);
++	if (!mctl_core_init(p, config))
++		return 0;
++
++	size = calculate_dram_size(config);
++	lanes = config->bus_full_width ? 4 : 2;
++	top = CFG_SYS_SDRAM_BASE + min(size, (unsigned long)SZ_2G + SZ_1G) -
++	      DX_CHECK_BYTES;
++	if (mctl_dx_lane_errors(CFG_SYS_SDRAM_BASE, words, lanes) ||
++	    mctl_dx_lane_errors(top, words, lanes))
++		return 0;
++
++	return size;
++}
++
++/*
++ * At CONFIG_DRAM_CLK, then at DRAM_SUNXI_A133_FALLBACK_CLK if nothing
++ * works there (boot0 lowers its clock too): the scanned values, then the
++ * configured ones, each through mctl_dx_init_checked(). 0 when none pass.
++ */
++static unsigned long mctl_dx_init(struct dram_config *config)
++{
++	static const u16 clks[] = {
++		CONFIG_DRAM_CLK, CONFIG_DRAM_SUNXI_A133_FALLBACK_CLK
++	};
++	struct dram_para p;
++	unsigned long size;
++	unsigned int c;
++	ulong start;
++	u32 failed;
++
++	for (c = 0; c < ARRAY_SIZE(clks) && clks[c]; c++) {
++		p = para;
++		p.clk = clks[c];
++
++		start = timer_get_us();
++		auto_detect_ranks(&p, config);
++		failed = mctl_dx_scan(&p, config);
++
++		size = mctl_dx_init_checked(&p, config);
++		if (size) {
++			printf("\nDRAM: %u MHz, dram_tpr11 = 0x%08x, dram_tpr12 = 0x%08x, %s (%lu ms)\nDRAM:",
++			       p.clk, p.tpr11, p.tpr12,
++			       failed ? "partly scanned" : "scanned",
++			       (timer_get_us() - start) / 1000);
++			return size;
++		}
++
++		p.tpr11 = para.tpr11;
++		p.tpr12 = para.tpr12;
++		size = mctl_dx_init_checked(&p, config);
++		if (size) {
++			printf("\nDRAM: %u MHz, dram_tpr11 = 0x%08x, dram_tpr12 = 0x%08x, configured: the scanned values failed the check\nDRAM:",
++			       p.clk, p.tpr11, p.tpr12);
++			return size;
++		}
++
++		printf("\nDRAM: nothing passed at %u MHz\nDRAM:", p.clk);
++	}
++
++	return 0;
++}
++
+ unsigned long sunxi_dram_init(void)
+ {
+ 	struct dram_config config;
+@@ -1211,6 +1447,9 @@ unsigned long sunxi_dram_init(void)
+ 	setbits_le32(0x03000160, BIT(8));
+ 	clrbits_le32(0x03000168, 0x3f);
+ 
++	if (IS_ENABLED(CONFIG_DRAM_SUNXI_A133_DX_SCAN))
++		return mctl_dx_init(&config);
++
+ 	auto_detect_ranks(&para, &config);
+ 	mctl_auto_detect_dram_size(&para, &config);
+ 
+--- /dev/null
++++ b/arch/arm/mach-sunxi/dram_sun50i_a133_fdt.c
+@@ -0,0 +1,73 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * The A133's DRAM values for the operating system: the clock and the DX
++ * delays SPL set (DRAM_SUNXI_A133_DX_SCAN finds them per unit), as the
++ * kernel's /dram node, dram_clk, dram_tpr11 and dram_tpr12, the names the
++ * vendor's boot loader gives them. Read back from the hardware SPL left,
++ * so they are what this unit runs with, whichever way SPL got there.
++ */
++
++#include <fdt_support.h>
++#include <linux/libfdt.h>
++#include <asm/arch/clock.h>
++#include <asm/arch/cpu.h>
++#include <asm/arch/dram.h>
++#include <asm/io.h>
++
++static const u16 dx_delay1[] = {
++	DX_DELAY1_LANE0, DX_DELAY1_LANE1, DX_DELAY1_LANE2, DX_DELAY1_LANE3
++};
++static const u16 dx_delay0[] = {
++	DX_DELAY0_LANE0, DX_DELAY0_LANE1, DX_DELAY0_LANE2, DX_DELAY0_LANE3
++};
++
++/*
++ * A TPR11 or TPR12 word from its four lanes. SPL writes one value to each
++ * lane's DQs and DM, rank 0 and 1: false unless every one reads back the
++ * same, so a register that doesn't read back never makes a value.
++ */
++static bool dx_read(const u16 *lane, u32 *tpr)
++{
++	unsigned int l, b;
++	u32 first;
++	ulong reg;
++
++	*tpr = 0;
++	for (l = 0; l < 4; l++) {
++		reg = SUNXI_DRAM_PHY0_BASE + lane[l];
++		first = readl(reg) & DX_DELAY_MAX;
++		for (b = 0; b < DX_DELAY_BITS; b++, reg += 8) {
++			if ((readl(reg) & DX_DELAY_MAX) != first ||
++			    (readl(reg + DX_DELAY_RANK1) & DX_DELAY_MAX) != first)
++				return false;
++		}
++		*tpr |= first << (l * 8);
++	}
++
++	return true;
++}
++
++int sunxi_dram_a133_ft_fixup(void *blob)
++{
++	u32 tpr11, tpr12, pll5, clk;
++	int node;
++
++	if (!dx_read(dx_delay1, &tpr11) || !dx_read(dx_delay0, &tpr12)) {
++		printf("DRAM: the DX delays do not read back; no /dram values\n");
++		return 0;
++	}
++
++	/* SPL sets PLL5 to twice the DRAM clock, 24 MHz times N (mctl_clk_init()) */
++	pll5 = readl(SUNXI_CCM_BASE + CCU_H6_PLL5_CFG);
++	clk = (((pll5 >> 8) & 0xff) + 1) * 12;
++
++	node = fdt_find_or_add_subnode(blob, 0, "dram");
++	if (node < 0)
++		return node;
++
++	fdt_setprop_u32(blob, node, "dram_clk", clk);
++	fdt_setprop_u32(blob, node, "dram_tpr11", tpr11);
++	fdt_setprop_u32(blob, node, "dram_tpr12", tpr12);
++
++	return 0;
++}
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -999,6 +999,12 @@ int ft_board_setup(void *blob, struct bd_info *bd)
+ 	bluetooth_dt_fixup(blob);
+ 	board_dt_fixup(blob);
+ 
++	if (IS_ENABLED(CONFIG_DRAM_SUNXI_A133_DX_SCAN)) {
++		r = sunxi_dram_a133_ft_fixup(blob);
++		if (r)
++			return r;
++	}
++
+ #ifdef CONFIG_VIDEO_DT_SIMPLEFB
+ 	r = sunxi_simplefb_setup(blob);
+ 	if (r)
+--- a/configs/trimui-smartpro_defconfig
++++ b/configs/trimui-smartpro_defconfig
+@@ -21,6 +21,8 @@ CONFIG_DRAM_SUNXI_TPR13=0x7521
+ CONFIG_DRAM_SUNXI_TPR14=0x2023211f
+ CONFIG_MACH_SUN50I_A133=y
+ CONFIG_SUNXI_DRAM_A133_LPDDR4=y
++CONFIG_DRAM_SUNXI_A133_DX_SCAN=y
++CONFIG_DRAM_SUNXI_A133_FALLBACK_CLK=672
+ CONFIG_R_I2C_ENABLE=y
+ CONFIG_ENV_VARS_UBOOT_CONFIG=y
+ # CONFIG_SYS_MALLOC_CLEAR_ON_INIT is not set
