@@ -513,22 +513,26 @@
 };
 
 &cpu0 {
-	operating-points-v2 = <&gkd_pixel2_cpu0_opp_table>;
+	clocks = <&scmi_clk 0>;
+	operating-points-v2 = <&px30s_cpu0_opp_table>;
 	cpu-supply = <&vdd_arm>;
 };
 
 &cpu1 {
-	operating-points-v2 = <&gkd_pixel2_cpu0_opp_table>;
+	clocks = <&scmi_clk 0>;
+	operating-points-v2 = <&px30s_cpu0_opp_table>;
 	cpu-supply = <&vdd_arm>;
 };
 
 &cpu2 {
-	operating-points-v2 = <&gkd_pixel2_cpu0_opp_table>;
+	clocks = <&scmi_clk 0>;
+	operating-points-v2 = <&px30s_cpu0_opp_table>;
 	cpu-supply = <&vdd_arm>;
 };
 
 &cpu3 {
-	operating-points-v2 = <&gkd_pixel2_cpu0_opp_table>;
+	clocks = <&scmi_clk 0>;
+	operating-points-v2 = <&px30s_cpu0_opp_table>;
 	cpu-supply = <&vdd_arm>;
 };
 
@@ -655,7 +659,12 @@
 	 * table in px30.dtsi has only one non-vendor 560MHz entry and is
 	 * used by other RK3326 boards by default).
 	 */
-	operating-points-v2 = <&gkd_pixel2_gpu_opp_table>;
+	/* TEST CARD scmi.1: the rate from BL31 (scmi_clk_gpu), the CRU's
+	 * gate held open as its "bus" clock, so clk_disable_unused never
+	 * closes it under a GPU no longer clocked from the CRU */
+	clocks = <&scmi_clk 1>, <&cru SCLK_GPU>;
+	clock-names = "core", "bus";
+	operating-points-v2 = <&px30s_gpu_opp_table>;
 	mali-supply = <&vdd_logic>;
 	status = "okay";
 };
@@ -1103,6 +1112,112 @@
 
 		soc_slppin_slp: soc_slppin_slp {
 			rockchip,pins = <0 RK_PA4 1 &pcfg_pull_none>;
+		};
+	};
+};
+
+/*
+ * TEST CARD 1.1.1-scmi.1 (T-22, a PX30S unit that crashes at random on
+ * ZyperOS and runs GKD's own firmware for months): the CPU and the GPU
+ * clocked as GKD's firmware clocks them on a PX30S. Its kernel (Rockchip's
+ * 5.10) moves a PX30S's CPU and GPU onto BL31's SCMI clocks and the PX30S
+ * tables; GKD's own tree (rk3326s-gkd-pixel2.dtb, from the stock card)
+ * carries px30s-cpu0-opp-table and px30s-gpu-opp-table, copied here with
+ * their plain (L0, highest) voltages. This board's BL31 already has the
+ * two clocks: scmi_clk_cpu, id 0, and scmi_clk_gpu, id 1 (its rk_scmi
+ * clock table). The SMC id, the protocol and the shared memory are the
+ * stock tree's (and rk356x.dtsi's, the same 0x10f000). The memory stays as
+ * every Pixel 2 has it (px30s_dmc_opp_table above).
+ */
+/ {
+	firmware {
+		scmi: scmi {
+			compatible = "arm,scmi-smc";
+			arm,smc-id = <0x82000010>;
+			shmem = <&scmi_shmem>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			scmi_clk: protocol@14 {
+				reg = <0x14>;
+				#clock-cells = <1>;
+			};
+		};
+	};
+
+	sram@10f000 {
+		compatible = "mmio-sram";
+		reg = <0x0 0x0010f000 0x0 0x100>;
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges = <0x0 0x0 0x0010f000 0x100>;
+
+		scmi_shmem: sram@0 {
+			compatible = "arm,scmi-shmem";
+			reg = <0x0 0x100>;
+		};
+	};
+
+	px30s_cpu0_opp_table: px30s-cpu0-opp-table {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-408000000 {
+			opp-hz = /bits/ 64 <408000000>;
+			opp-microvolt = <850000 850000 1150000>;
+			clock-latency-ns = <40000>;
+			opp-suspend;
+		};
+		opp-600000000 {
+			opp-hz = /bits/ 64 <600000000>;
+			opp-microvolt = <850000 850000 1150000>;
+			clock-latency-ns = <40000>;
+		};
+		opp-816000000 {
+			opp-hz = /bits/ 64 <816000000>;
+			opp-microvolt = <850000 850000 1150000>;
+			clock-latency-ns = <40000>;
+		};
+		opp-1008000000 {
+			opp-hz = /bits/ 64 <1008000000>;
+			opp-microvolt = <950000 950000 1150000>;
+			clock-latency-ns = <40000>;
+		};
+		opp-1200000000 {
+			opp-hz = /bits/ 64 <1200000000>;
+			opp-microvolt = <1050000 1050000 1150000>;
+			clock-latency-ns = <40000>;
+		};
+		opp-1248000000 {
+			opp-hz = /bits/ 64 <1248000000>;
+			opp-microvolt = <1075000 1075000 1150000>;
+			clock-latency-ns = <40000>;
+		};
+		opp-1296000000 {
+			opp-hz = /bits/ 64 <1296000000>;
+			opp-microvolt = <1100000 1100000 1150000>;
+			clock-latency-ns = <40000>;
+		};
+	};
+
+	px30s_gpu_opp_table: px30s-gpu-opp-table {
+		compatible = "operating-points-v2";
+
+		opp-200000000 {
+			opp-hz = /bits/ 64 <200000000>;
+			opp-microvolt = <950000>;
+		};
+		opp-300000000 {
+			opp-hz = /bits/ 64 <300000000>;
+			opp-microvolt = <950000>;
+		};
+		opp-400000000 {
+			opp-hz = /bits/ 64 <400000000>;
+			opp-microvolt = <950000>;
+		};
+		opp-520000000 {
+			opp-hz = /bits/ 64 <520000000>;
+			opp-microvolt = <1000000>;
 		};
 	};
 };
