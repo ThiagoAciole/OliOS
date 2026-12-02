@@ -113,7 +113,16 @@ void wifi_down(void)
 {
 	char *argv[] = { (char *)"/etc/init.d/wpa_supplicant",
 	                 (char *)"stop", NULL };
-	spawn_capture(argv, NULL, 0, 0);
+	struct timespec a, b;
+	int rc;
+
+	/* Said before and after (T-89: a stop that never returned left no line) */
+	clock_gettime(CLOCK_MONOTONIC, &a);
+	fprintf(stderr, "wifi: off: /etc/init.d/wpa_supplicant stop\n");
+	rc = spawn_capture(argv, NULL, 0, 0);
+	clock_gettime(CLOCK_MONOTONIC, &b);
+	fprintf(stderr, "wifi: off: stop returned %d after %ld ms\n", rc,
+	        (long)((b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000));
 }
 
 /* Saved networks, so the list can say which ones are already known. */
