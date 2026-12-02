@@ -57,3 +57,14 @@ semver = "1"
 opt-level = "s"
 lto = true
 strip = true
+
+# fatfs 0.3.6, the newest on crates.io, with one change from its master (the
+# unreleased 0.4.0, "Put '.' and '..' in the first two directory entries"): a
+# new folder's "." and ".." go in its first two slots, with no long-name
+# entries in front of them. 0.3.6 writes one before each, so a FAT check finds
+# no "." where it must be: a Mac's repair of a card pulled without Eject then
+# takes the boot partition's closed/ and pico8/ for files and frees what is in
+# them, and the Brick says its closed files are missing (T-78).
+# vendor/fatfs/CHANGELOG.md has the change on top.
+[patch.crates-io]
+fatfs = { path = "vendor/fatfs" }

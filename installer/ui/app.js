@@ -28,7 +28,7 @@ const DEVICES = /* devices */[
 	{"id": "pixel2", "name": "GKD Pixel 2", "the": "the GKD Pixel 2", "note": "The system ZyperOS is made for", "boards": false},
 	{"id": "brick", "name": "TrimUI Brick", "the": "the TrimUI Brick", "note": "Brick and Brick Hammer", "boards": false},
 	{"id": "smartpro", "name": "TrimUI Smart Pro", "the": "the TrimUI Smart Pro", "note": "TG5040, not the Smart Pro S", "boards": false},
-	{"id": "r36s", "name": "R36S", "the": "the R36S", "note": "A test card", "boards": true}
+	{"id": "r36s", "name": "R36S", "the": "the R36S", "note": "Pick its board next", "boards": true}
 ]/* /devices */;
 const DEVICE = Object.fromEntries(DEVICES.map((d) => [d.id, d.name]));
 const THE = Object.fromEntries(DEVICES.map((d) => [d.id, d.the]));
@@ -38,7 +38,7 @@ const THE = Object.fromEntries(DEVICES.map((d) => [d.id, d.the]));
 // newest release carries them too: they are offered from the start, before
 // GitHub answers and when it can't be reached, and the release only adds to
 // them (a test kit's Smart Pro image)
-const CARRIED = /* carried-devices */["pixel2", "brick"]/* /carried-devices */;
+const CARRIED = /* carried-devices */["pixel2", "brick", "r36s"]/* /carried-devices */;
 // The boards' groups, in the page's order (r36s.rs's BOARDS)
 const BOARD_GROUPS = { common: "Most common", other: "Other boards", panel: "By panel" };
 // The card's own panel, when no board is picked (r36s.rs's DEFAULT_PANEL)

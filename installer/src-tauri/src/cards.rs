@@ -96,7 +96,7 @@ pub static DEVICES: [Spec; 4] = [
         id: "r36s",
         name: "R36S",
         the: "the R36S",
-        note: "A test card",
+        note: "Pick its board next",
         boot_label: "R36SBOOT",
         image_var: "ZYPEROS_R36S_IMAGE",
         brick_system: false,

@@ -430,6 +430,38 @@ pub(crate) mod tests {
         assert_eq!(read_in(&again, "closed/rgx.fw.22.102.54.38").unwrap(), b"firmware");
     }
 
+    // A root folder's first two entries, read from the FAT's own bytes: each
+    // one's 11-byte short name and its attributes. FAT12 and FAT16 (a root
+    // directory of fixed size), as boot_fat makes and the Brick's image has
+    fn first_two(boot: &[u8], folder: &str) -> Vec<([u8; 11], u8)> {
+        let u16at = |o: usize| usize::from(u16::from_le_bytes([boot[o], boot[o + 1]]));
+        let (bps, spc, reserved, fats, roots, fat_sectors) =
+            (u16at(11), usize::from(boot[13]), u16at(14), usize::from(boot[16]), u16at(17), u16at(22));
+        let root = (reserved + fats * fat_sectors) * bps;
+        let data = root + roots * 32;
+        let mut name = [b' '; 11];
+        name[..folder.len()].copy_from_slice(folder.to_ascii_uppercase().as_bytes());
+        let entry = (0..roots)
+            .map(|i| root + i * 32)
+            .find(|&e| boot[e..e + 11] == name && boot[e + 11] & 0x10 != 0)
+            .expect("the folder's short entry in the root");
+        let dir = data + (u16at(entry + 26) - 2) * spc * bps;
+        (0..2).map(|i| (boot[dir + i * 32..dir + i * 32 + 11].try_into().unwrap(), boot[dir + i * 32 + 11])).collect()
+    }
+
+    #[test]
+    fn a_new_folder_starts_with_dot_and_dotdot() {
+        // A FAT folder's first two entries are "." and "..", plain short
+        // entries. fatfs 0.3.6 put a long-name entry before each, and a Mac's
+        // repair of a card pulled without Eject took closed/ for a file and
+        // freed the Brick's files in it (T-78, Cargo.toml's [patch])
+        let files = vec![("libEGL.so".to_string(), b"egl".to_vec())];
+        let boot = into_boot(boot_fat(), &[(FOLDER, &files), (crate::pico8::FOLDER, &files)]).unwrap();
+        for folder in [FOLDER, crate::pico8::FOLDER] {
+            assert_eq!(first_two(&boot, folder), vec![(*b".          ", 0x10), (*b"..         ", 0x10)], "{folder}/");
+        }
+    }
+
     #[test]
     fn the_helper_checks_each_file_again() {
         let dir = temp("checked");
