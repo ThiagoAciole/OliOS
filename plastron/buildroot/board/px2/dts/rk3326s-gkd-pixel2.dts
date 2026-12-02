@@ -1127,7 +1127,12 @@
  * two clocks: scmi_clk_cpu, id 0, and scmi_clk_gpu, id 1 (its rk_scmi
  * clock table). The SMC id, the protocol and the shared memory are the
  * stock tree's (and rk356x.dtsi's, the same 0x10f000). The memory stays as
- * every Pixel 2 has it (px30s_dmc_opp_table above).
+ * every Pixel 2 has it (px30s_dmc_opp_table above). The GPU's steps take
+ * the PX30S table's top, 1.00 V, as their most: the stock table's single
+ * values made each step's most its target, and vdd_logic's floor (1.0 V
+ * while the CPU runs past 1008 MHz, logic-floor below) then found no
+ * voltage both allowed: "Restricting voltage, 1000000-950000uV", the GPU's
+ * step and the floor both refused (scmi.1 on Tarik's Pixel 2, GTA VCS).
  */
 / {
 	firmware {
@@ -1205,19 +1210,19 @@
 
 		opp-200000000 {
 			opp-hz = /bits/ 64 <200000000>;
-			opp-microvolt = <950000>;
+			opp-microvolt = <950000 950000 1000000>;
 		};
 		opp-300000000 {
 			opp-hz = /bits/ 64 <300000000>;
-			opp-microvolt = <950000>;
+			opp-microvolt = <950000 950000 1000000>;
 		};
 		opp-400000000 {
 			opp-hz = /bits/ 64 <400000000>;
-			opp-microvolt = <950000>;
+			opp-microvolt = <950000 950000 1000000>;
 		};
 		opp-520000000 {
 			opp-hz = /bits/ 64 <520000000>;
-			opp-microvolt = <1000000>;
+			opp-microvolt = <1000000 1000000 1000000>;
 		};
 	};
 };
