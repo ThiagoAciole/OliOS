@@ -88,13 +88,18 @@ CONNECTED | DISCONNECTED)
 		# its PID, if another busybox program has it now, for a client
 		# running. SIGUSR1 and SIGUSR2 ignored, as the client inherits
 		# them: one sent in the moment before it sets its own handlers
-		# is lost, where by default it would end the client. -b closes
-		# the lock's descriptor in the client.
+		# is lost, where by default it would end the client. The lock's
+		# descriptor closed for it (9>&-): busybox 1.37's -b closes only
+		# the descriptors up to the /dev/null it opens, 3, so the client
+		# kept 9 and with it the lock for as long as it ran, and stop,
+		# which takes the lock before it ends the client, waited forever:
+		# Wi-Fi Off and Player 2 hung after any join (T-89, a Brick's
+		# wifi-stop.txt, 2026-12-03: stop's flock in locks_lock_inode_wait)
 		signal "$DHCP_PID" udhcpc USR1 || {
 			rm -f "$DHCP_PID"
 			trap '' USR1 USR2
 			start-stop-daemon -S -q -b -m -p "$DHCP_PID" -x /sbin/udhcpc -- \
-				-i "$IFACE" -S -t 5 -T 7 -f -p "$DHCP_PID"
+				-i "$IFACE" -S -t 5 -T 7 -f -p "$DHCP_PID" 9>&-
 		}
 	fi
 	;;

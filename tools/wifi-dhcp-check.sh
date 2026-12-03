@@ -28,7 +28,10 @@ bad() { echo "  FAIL $1"; fails=$((fails + 1)); }
 # start-stop-daemon, the options the script uses with busybox's meaning: -K
 # signals the process in the PID file only when it has that name (here, the
 # name in names/PID); -S -b -m runs the stand-in client and has its PID
-# file written before it returns, its lock descriptor closed
+# file written before it returns. The client gets the descriptors it was
+# given, the lock's among them unless the script closes it: busybox 1.37's
+# -b closes only those up to the /dev/null it opens (3), checked with the
+# Brick image's own busybox, 2026-12-03 (T-89)
 cat > "$T/bin/start-stop-daemon" << EOF
 #!/bin/sh
 mode= sig=TERM pidf= name= exe= bg= mk=
@@ -57,7 +60,7 @@ if [ "\$mode" = K ]; then
 fi
 [ "\$bg" = 1 ] && [ "\$mk" = 1 ] || { echo "start-stop-daemon: -S without -b -m" >&2; exit 2; }
 echo "\$exe \$*" >> "$T/started"
-"$T/bin/udhcpc" "\$@" < /dev/null > /dev/null 2>&1 9>&- &
+"$T/bin/udhcpc" "\$@" < /dev/null > /dev/null 2>&1 &
 c=\$!
 echo "\${exe##*/}" > "$T/names/\$c"
 echo \$c > "\$pidf"
@@ -193,7 +196,20 @@ kill "$other" 2> /dev/null
 cli=$(sh -c 'sleep 30 > /dev/null 2>&1 & echo $!')
 echo wpa_cli > "$T/names/$cli"
 echo "$cli" > "$CLIF"
-ev stop
+# stop takes the lock first: a client holding it (its descriptor 9) left
+# stop waiting for good. 5 s only end this check, not a time stop must meet
+ev stop &
+s=$!
+i=0
+while alive "$s" && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+if alive "$s"; then
+	bad "stop still waiting 5 s in: the client holds the lock"
+	kill "$s" 2> /dev/null
+	kill "$c3" "$c2" 2> /dev/null
+else
+	ok "stop returns with a client running: the client holds no lock"
+fi
+wait "$s" 2> /dev/null
 wait_said 1 "$c3 TERM" && ! alive "$cli" && [ ! -e "$CLIF" ] && [ ! -e "$PIDF" ] &&
 	ok "stop: wpa_cli and the client ended, their PID files gone" ||
 	bad "stop: client TERM $(said "$c3 TERM"), wpa_cli $(alive "$cli" && echo running || echo ended)"
