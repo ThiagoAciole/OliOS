@@ -35,6 +35,27 @@ PM_SDL_LINE="19003982010000008811000088010000,r36s_Gamepad,a:b1,b:b0,x:b2,y:b3,b
 # found). SDL takes master itself when it makes its window.
 export SDL_KMSDRM_REQUIRE_DRM_MASTER=0
 
+# PortMaster's Westonpack (weston_pkg_0.2, its westonwrap.sh), as the
+# Binding of Isaac port runs it (headless noop kiosk crusty_glx_gl4es),
+# 2026-12-03, each found in the port's log.txt and tried on a Pixel 2 in
+# turn, whose Mesa and kernel config the R36S runs:
+#
+# - Away from ROCKNIX, westonwrap.sh starts its own seatd, which binds the
+#   seat to a virtual terminal; this kernel has none (CONFIG_VT is off, no
+#   /dev/tty0), so its client never went active, every /dev/input/event*
+#   was refused, and weston stopped ("failed to create compositor
+#   backend"). seatd and libseat both read SEATD_VTBOUND: a seat with no VT.
+export SEATD_VTBOUND=0
+# - Crusty's GLX wrapper calls gbm_bo_get_stride with no libgbm of its
+#   own: it takes GBM from the GL stack, which a Mali blob's libGLESv2 has
+#   and Mesa's has not ("undefined symbol: gbm_bo_get_stride"). Our Mesa's
+#   libgbm, into the game's process only: westonwrap.sh adds
+#   WRAPPED_PRELOAD_MALI to the command it runs, not to weston or seatd.
+export WRAPPED_PRELOAD_MALI=/usr/lib/libgbm.so.1
+# - Crusty then asked EGL for a context Mesa refused (EGL_BAD_MATCH); asked
+#   for GLES 2, all GL4ES needs, the game ran.
+export CRUSTY_GLES=2
+
 # What device_info.txt guesses, put right. Its chip and memory: the RK3326
 # with 1 GB on the boards ZyperOS runs on (docs/devices/r36s.md, "Which
 # R36S"); its panel 640x480 as it scans, not turned.
