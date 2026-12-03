@@ -124,5 +124,56 @@ got=$(BRICK_INIT_TEST=1; . "$I"; dram_values "$T/dram"; dram_values "$T/none")
 	ok "the start script logs /dram's clock and DX delays, and nothing without them" ||
 	bad "the start script's dram_values says \"$got\""
 
+# 8. The halves' serial ports in its device tree, where sppad reads them
+# (tools/sppad.c: the right half on /dev/ttyS3, the left on /dev/ttyS4):
+# uart3 and uart4 on, and their serial3 and serial4 aliases, without which
+# Allwinner's driver fails their probe and the ports never appear (the
+# Brick's tree has neither: its buttons are GPIOs)
+DT=$B/board/smartpro/dts/sun50iw10p1-trimui-smartpro.dts
+uarts=0
+for u in 3:05000c00 4:05001000; do
+	n=${u%%:*} base=${u#*:}
+	grep -q "^		serial$n = \"/soc@03000000/uart@$base\\\\0" "$DT" &&
+		awk -v h="uart$n: uart@$base {" 'index($0, h) { on = 1 } on && /status = "okay";/ { ok = 1 } on && /^\t\t};/ { exit } END { exit !ok }' "$DT" &&
+		grep -q "\"/dev/ttyS$n\"" tools/sppad.c && uarts=$((uarts + 1))
+done
+[ "$uarts" = 2 ] && ok "the device tree: uart3 and uart4 on, aliased serial3 and serial4, the ports sppad reads" ||
+	bad "the device tree lacks uart3 or uart4 (on, with its serialN alias) for sppad's ports"
+
+# 9. The G2D that turns fb0, there before the display driver needs it. The
+# tree turns the 1280x720 framebuffer onto the 720x1280 panel
+# (disp_rotation_used 1), so the display driver's fb_init asks the G2D for
+# the turn (fb_g2d_rot_create, g2d_open), and g2d_open takes a mutex that
+# only g2d_probe sets up: without the G2D's node, or with the G2D's
+# module_init after drivers/video's in the link order, the kernel stops
+# there, at "no boot_fb0", before userspace (the RAM-log card's 21 starts;
+# start.1 and start.2, built from a main without either, stayed dark). So: the turn's
+# kernel options in smartpro_defconfig (patch 0001), TrimUI's G2D node on,
+# and a patch of the Smart Pro's that makes g2d_module_init a
+# subsys_initcall on the A133 (CONFIG_ARCH_SUN50IW10P1)
+K=$B/board/smartpro/linux/patches
+disp() { awk 'index($0, "disp: disp@06000000 {") { on = 1 } on { print } on && /^\t\t};/ { exit }' "$1"; }
+g2d() { awk 'index($0, "g2d: g2d@06480000 {") { on = 1 } on { print } on && /^\t\t};/ { exit }' "$1"; }
+disp "$DT" | grep -q 'disp_rotation_used = <0x01>;' && disp "$DT" | grep -q 'degree0 = <0x03>;' &&
+	grep -qx '+CONFIG_SUNXI_G2D=y' $K/0001-*.patch && grep -qx '+CONFIG_SUNXI_G2D_ROTATE=y' $K/0001-*.patch &&
+	grep -qx '+CONFIG_SUNXI_DISP2_FB_HW_ROTATION_SUPPORT=y' $K/0001-*.patch &&
+	ok "the device tree turns fb0 with the G2D, and smartpro_defconfig has the G2D and the turn" ||
+	bad "the device tree does not turn fb0 (disp_rotation_used 1, degree0 3), or smartpro_defconfig lacks the G2D or the turn"
+g2d "$DT" > "$T/g2d"
+n=0
+for p in 'compatible = "allwinner,sunxi-g2d";' 'reg = <0x00 0x6480000 0x00 0x3ffff>;' 'interrupts = <0x00 0x5b 0x04>;' \
+	'clocks = <&clk_g2d>;' 'iommus = <&mmu_aw 0x05 0x01>;' 'status = "okay";'; do
+	grep -qF "$p" "$T/g2d" && n=$((n + 1))
+done
+[ "$n" = 6 ] && ok "the device tree: the G2D's node on, TrimUI's (0x06480000, IRQ 91, its clock, IOMMU master 5)" ||
+	bad "the device tree has no G2D node on (g2d@06480000, TrimUI's): fb_init's turn waits on a G2D that never probed"
+# The patch: a hunk of drivers/char/sunxi_g2d/g2d_driver.c whose new lines
+# put the A133 beside the A40i on subsys_initcall
+awk '/^\+\+\+ b\/drivers\/char\/sunxi_g2d\/g2d_driver\.c/ { on = 1; next } /^\+\+\+ / { on = 0 }
+	on && /^\+#if .*defined\(CONFIG_ARCH_SUN50IW10P1\)/ { a = 1; next }
+	on && a && /^ subsys_initcall\(g2d_module_init\);$/ { ok = 1 } { a = 0 } END { exit !ok }' $K/*.patch &&
+	ok "the kernel: the G2D probes before the display driver (g2d_module_init a subsys_initcall on the A133)" ||
+	bad "no Smart Pro kernel patch makes g2d_module_init a subsys_initcall on the A133: the display driver's fb_init runs first and stops"
+
 echo "smartpro-board: $fails failed"
 [ "$fails" = 0 ]

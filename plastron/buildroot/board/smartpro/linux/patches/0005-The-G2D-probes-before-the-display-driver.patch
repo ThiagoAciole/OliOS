@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: plastron
+Subject: [PATCH] The G2D probes before the display driver on the A133
+ (subsys_initcall, as Allwinner already has it for the A40i): fb_init turns
+ the framebuffer with the G2D (disp_rotation_used), and g2d_open takes
+ para.mutex, which only g2d_probe sets up. As a module_init in drivers/char
+ the G2D came after drivers/video's module_init, so the display driver took
+ a mutex that was all zeros, which a 4.9 mutex reads as held
+
+---
+diff -Nru a/drivers/char/sunxi_g2d/g2d_driver.c b/drivers/char/sunxi_g2d/g2d_driver.c
+--- a/drivers/char/sunxi_g2d/g2d_driver.c
++++ b/drivers/char/sunxi_g2d/g2d_driver.c
+@@ -1828,7 +1828,7 @@
+ 
+ 	cdev_del(g2d_cdev);
+ }
+-#ifdef CONFIG_ARCH_SUN8IW11P1
++#if defined(CONFIG_ARCH_SUN8IW11P1) || defined(CONFIG_ARCH_SUN50IW10P1)
+ subsys_initcall(g2d_module_init);
+ #else
+ module_init(g2d_module_init);
