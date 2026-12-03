@@ -41,7 +41,10 @@
  * shows its time, the time left when there is a fair estimate, and a bar.
  *
  * Started first thing, by inittab's first line; the framebuffer is there long
- * before the panel lights, so the first frame is waiting when it does.
+ * before the panel lights, so the first frame is waiting when it does. Just
+ * before it the backlight goes to the player's brightness (zybright on the
+ * kernel's line, bright.h), through the display engine, as the Pixel 2's
+ * splash.c sets its backlight before its first light.
  *
  * A line under the animation, when the start has one to say: which panel
  * the kernel found (init.d/brick puts it in /tmp/splash-say), looked for
@@ -84,6 +87,7 @@
 #include <unistd.h>
 #include <zlib.h>
 
+#include "bright.h"
 #include "slowio.h"
 #include "zytheme.h"
 
@@ -122,6 +126,30 @@ static void log_to_kernel(const char *text)
 		if (write(fd, text, strlen(text)) < 0) { /* a missing line is not fatal */ }
 		close(fd);
 	}
+}
+
+/* The backlight at the player's brightness before the first frame (zybright,
+ * bright.h), as the Pixel 2's splash.c sets it, here through the display
+ * engine (splash_bright_disp): the kernel lights the panel at its device
+ * tree's lcd_backlight, 4 of 255, and without this it stayed there until
+ * plastron's init (bright_keep) set the player's level. None kept, or a
+ * boot.scr from before zybright: the kernel's own level, as before. */
+static void bright_apply(void)
+{
+	const char *w = getenv("zybright");
+	unsigned long a[4];
+	char line[96];
+	int fd = -1, v;
+
+	if (!w || !strcmp(w, "-")) return;
+	v = splash_bright_disp(w, a);
+	if (v > 0) fd = open("/dev/disp", O_RDWR | O_CLOEXEC);
+	if (fd >= 0 && ioctl(fd, SPLASH_DISP_LCD_SET_BRIGHTNESS, a) >= 0)
+		snprintf(line, sizeof line, "splash: the backlight at %d, the player's\n", v);
+	else
+		snprintf(line, sizeof line, "splash: no backlight takes zybright=%.16s\n", w);
+	if (fd >= 0) close(fd);
+	log_to_kernel(line);
 }
 
 /* The frames file, mapped: header, offset table, then each frame's band */
@@ -562,6 +590,8 @@ int main(int argc, char **argv)
 		say_draw(pixels, fix.line_length / 4, var.yres, &say_top, &say_rows);
 	}
 	memcpy(page, pixels, size);
+	/* The player's brightness before the first frame */
+	bright_apply();
 	var.xoffset = 0;
 	var.yoffset = yoffset;
 	if (ioctl(fd, FBIOPAN_DISPLAY, &var)) {
