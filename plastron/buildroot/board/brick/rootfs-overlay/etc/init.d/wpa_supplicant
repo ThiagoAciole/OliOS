@@ -12,10 +12,32 @@
 # script is called wpa_supplicant too, so pidof found the script itself and
 # start never started it, and killall killed the script before it got to
 # switching the chip off.
+#
+# One start, stop or radio at a time, under a lock, as the Pixel 2's script
+# (board/px2, whose comment has the log that showed it). launch.sh starts
+# Wi-Fi at boot and the launcher as it is turned on, both through this, and
+# two starts at once both found no supplicant answering and both started
+# one. The second gave up on the first's control socket, and on its way out
+# wpa_supplicant removes its -P file whatever happened
+# (wpa_supplicant_deinit, os_daemonize_terminate): the first one's. stop
+# finds the supplicant by that file, so from then on nothing stopped it.
+# radio takes the lock too: a stop that came while it loaded the modules ran
+# its rmmod before the last one was in, and so the chip stayed on after it.
+#
+# The lock is descriptor 8, closed (8>&-) for what outlives this script: the
+# supplicant and the DHCP client's owner. One of them holding it would keep
+# every later start, stop and radio waiting for as long as it ran.
+#
+# WIFI_RUN, WIFI_NET and WIFI_DHCP are for tools/wifi-start-check.sh, which
+# runs this on a computer with stand-ins for the supplicant, wpa_cli,
+# ifconfig, insmod, rmmod and wifi-dhcp.
 M=/usr/lib/brick
 CONF=${USERDATA_PATH:-/mnt/SDCARD/.userdata/brick}/wifi/wpa_supplicant.conf
-PID=/var/run/wpa_supplicant.pid
-DHCP=/usr/lib/zyperos/wifi-dhcp
+RUN=${WIFI_RUN:-/var/run}
+NET=${WIFI_NET:-/sys/class/net}
+PID=$RUN/wpa_supplicant.pid
+LOCK=$RUN/wpa_supplicant.lock
+DHCP=${WIFI_DHCP:-/usr/lib/zyperos/wifi-dhcp}
 
 # One address per Brick, the same on every boot, through system updates and a
 # rewritten card. The XR829 driver otherwise makes up a new one each time it
@@ -44,7 +66,7 @@ radio() {
 		grep -q "^$m " /proc/modules || insmod $M/$m.ko $arg || return 1
 	done
 	for i in $(seq 1 50); do
-		[ -d /sys/class/net/wlan0 ] && break
+		[ -d "$NET/wlan0" ] && break
 		sleep 0.1
 	done
 	ifconfig wlan0 up
@@ -58,8 +80,8 @@ start() {
 	wpa_cli -i wlan0 ping > /dev/null 2>&1 && return 0
 	# -W: it joins nothing until a monitor is attached, the DHCP client's
 	# owner, so it misses no join; and if that cannot start, no supplicant
-	wpa_supplicant -B -W -i wlan0 -D nl80211 -c "$CONF" -P $PID || return 1
-	$DHCP wlan0 start > /dev/null 2>&1 || { supplicant_stop; return 1; }
+	wpa_supplicant -B -W -i wlan0 -D nl80211 -c "$CONF" -P $PID 8>&- || return 1
+	$DHCP wlan0 start > /dev/null 2>&1 8>&- || { supplicant_stop; return 1; }
 }
 
 supplicant_stop() {
@@ -85,10 +107,16 @@ stop() {
 	rmmod xr829_wlan 2> /dev/null
 }
 
+# One at a time (see the top): the lock, held until this script ends
+lock() {
+	exec 8> "$LOCK"
+	flock 8
+}
+
 case "$1" in
-	start) start ;;
-	radio) radio ;;
-	stop) stop ;;
-	restart) stop; start ;;
+	start) lock; start ;;
+	radio) lock; radio ;;
+	stop) lock; stop ;;
+	restart) lock; stop; start ;;
 	*) echo "usage: $0 start|radio|stop|restart" >&2; exit 1 ;;
 esac

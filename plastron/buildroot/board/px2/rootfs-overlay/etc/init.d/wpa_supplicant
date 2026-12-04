@@ -21,18 +21,45 @@
 # Beside the supplicant runs /usr/lib/zyperos/wifi-watch: the signal into the
 # same log while joined, and a drop that cut a handshake not taken for a wrong
 # password (its own comment says how). It goes when the supplicant goes.
+#
+# One start or stop at a time, under a lock. launch.sh starts Wi-Fi as the
+# adapter comes and the launcher as it is turned on, both through this, and
+# two starts at once both found no supplicant answering and both started one.
+# The second found the first's control socket and gave up, and on its way
+# out wpa_supplicant removes its -P file whatever happened
+# (wpa_supplicant_deinit, os_daemonize_terminate): the first one's. stop
+# finds the supplicant by that file, so from then on nothing stopped it. My
+# Pixel 2's wifi.log (1.1.1-rc.10) has the two starts 89 ms apart, and then:
+# Player 2's hotspot started hostapd beside that supplicant, which joined the
+# home network again a second later and so took the adapter back from the
+# access point, and no network showed; Wi-Fi On found it answering, skipped
+# this start and left wlan0 as hostapd left it, down and with no DHCP
+# client: no networks, and no address after a join. With the lock the
+# second start waits for the first, then finds it answering.
+#
+# The lock is descriptor 8, closed (8>&-) for what outlives this script: the
+# supplicant, its watcher and the DHCP client's owner. One of them holding it
+# would keep every later start and stop waiting for as long as it ran
+# (wifi-dhcp's lock had that bug: its DHCP client kept it).
+#
+# WIFI_RUN, WIFI_NET, WIFI_WATCH and WIFI_DHCP are for
+# tools/wifi-start-check.sh, which runs this on a computer with stand-ins
+# for the supplicant, wpa_cli, ifconfig, the watcher and wifi-dhcp.
 DATA=${USERDATA_PATH:-/mnt/SDCARD/.userdata/pixel2}
 CONF=$DATA/wifi/wpa_supplicant.conf
 LOG=$DATA/logs/wifi.log
-PID=/var/run/wpa_supplicant.pid
-WATCH=/usr/lib/zyperos/wifi-watch
-WATCH_PID=/var/run/wifi-watch.pid
-DHCP=/usr/lib/zyperos/wifi-dhcp
+RUN=${WIFI_RUN:-/var/run}
+NET=${WIFI_NET:-/sys/class/net}
+PID=$RUN/wpa_supplicant.pid
+LOCK=$RUN/wpa_supplicant.lock
+WATCH=${WIFI_WATCH:-/usr/lib/zyperos/wifi-watch}
+WATCH_PID=$RUN/wifi-watch.pid
+DHCP=${WIFI_DHCP:-/usr/lib/zyperos/wifi-dhcp}
 
 watch_start() {
 	[ -x "$WATCH" ] || return 0
 	watch_stop
-	WIFI_LOG="$LOG" "$WATCH" < /dev/null > /dev/null 2>&1 &
+	WIFI_LOG="$LOG" "$WATCH" < /dev/null > /dev/null 2>&1 8>&- &
 	echo $! > $WATCH_PID
 }
 
@@ -45,7 +72,7 @@ watch_stop() {
 start() {
 	# Just plugged in, its driver may still be loading
 	for i in $(seq 1 50); do
-		[ -d /sys/class/net/wlan0 ] && break
+		[ -d "$NET/wlan0" ] && break
 		sleep 0.1
 	done
 	ifconfig wlan0 up || return 1
@@ -64,9 +91,9 @@ start() {
 	# -W: it joins nothing until a monitor is attached, the DHCP client's
 	# owner, so it misses no join (and the watcher's tail of the log is
 	# started meanwhile); if that owner cannot start, no supplicant
-	wpa_supplicant -B -W -i wlan0 -D nl80211 -c "$CONF" -P $PID -t -f "$LOG" || return 1
+	wpa_supplicant -B -W -i wlan0 -D nl80211 -c "$CONF" -P $PID -t -f "$LOG" 8>&- || return 1
 	watch_start
-	$DHCP wlan0 start > /dev/null 2>&1 || {
+	$DHCP wlan0 start > /dev/null 2>&1 8>&- || {
 		watch_stop
 		supplicant_stop
 		return 1
@@ -95,9 +122,15 @@ stop() {
 	ifconfig wlan0 down 2> /dev/null
 }
 
+# One at a time (see the top): the lock, held until this script ends
+lock() {
+	exec 8> "$LOCK"
+	flock 8
+}
+
 case "$1" in
-	start) start ;;
-	stop) stop ;;
-	restart) stop; start ;;
+	start) lock; start ;;
+	stop) lock; stop ;;
+	restart) lock; stop; start ;;
 	*) echo "usage: $0 start|stop|restart" >&2; exit 1 ;;
 esac
