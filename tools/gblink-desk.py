@@ -129,10 +129,12 @@ class StandIn:
             kind, who = gd.wire_read(b)
             if kind == "hello" and not self.peer:
                 self.hello_from = (who, frm)
-                if not self.d.link("server", STANDIN_HOST, self.game_port):
+                # HOLD and GO when the hello says "pause", as link.c's
+                if not self.d.link("server", STANDIN_HOST, self.game_port,
+                                   pause="pause" in gd.wire_words(b)):
                     print("standin: its Diatom refused the server's options")
                 self.peer = frm
-                self.s.sendto(gd.wire("welcome", "Pixel 2 5TND", "test"), self.peer)
+                self.s.sendto(gd.wire("welcome", "Pixel 2 5TND", "test", "pause"), self.peer)
             elif self.peer and frm == self.peer:
                 self.heard = time.time()
             r, _, _ = select.select([self.s], [], [], 0)

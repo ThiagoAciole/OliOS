@@ -1581,8 +1581,16 @@ static void speed_emit(void)
 	if (diatom_proto_connected()) diatom_proto_send("SPEED\tx=%s", x);
 }
 
-/* What a pause a hotkey asks for is for, "reset" or "quit"; "" for MENU's */
+/* What a pause a hotkey asks for is for, "reset" or "quit"; "" for MENU's;
+ * "link" for the Link Cable's hold (link_hold) */
 static char g_pause_for[8];
+
+/* The Link Cable's hold (link_hold): the session it holds a frame of, how
+ * long it held this turn's frame (0 none), and whether the launcher ended
+ * the game meanwhile. The frame loop takes a hold as a menu's pause. */
+static const diatom_session *g_hold_sn;
+static uint64_t g_link_held_us;
+static bool     g_link_hold_stop;
 
 static bool take_pause_request(void)
 {
@@ -1591,8 +1599,14 @@ static bool take_pause_request(void)
 	return v;
 }
 
-static bool menu_pause_inner(const diatom_session *sn)
+/* `link_fd` >= 0 for the Link Cable's hold (link_hold): the game is held
+ * inside its frame, not between frames, until that socket has something to
+ * read, said to the launcher as LINKBACK, which hands the display back as
+ * from its menu (RESUME). -1 for the menu. */
+static bool menu_pause_inner(const diatom_session *sn, int link_fd)
 {
+	bool link_back = false;
+
 	/* The pause preview goes out BEFORE PAUSED, so by the time the launcher
 	 * hears it owns the display, the frame it will dim and draw its menu over
 	 * is already on disk. The order is the contract. */
@@ -1622,6 +1636,7 @@ static bool menu_pause_inner(const diatom_session *sn)
 	diatom_proto_send("PAUSED%s%s%s", g_pause_for[0] ? "\tfor=" : "", g_pause_for,
 	                  diatom_rumble_asked() ? "\trumble=1" : "");
 	g_pause_for[0] = '\0';
+	if (link_fd >= 0) diatom_proto_watch_fd(link_fd);
 
 	/* NOT for(;;). A paused Diatom blocks here on a socket with no timeout,
 	 * and this loop used to ignore g_terminate entirely - so SIGTERM set the
@@ -1635,8 +1650,25 @@ static bool menu_pause_inner(const diatom_session *sn)
 	 * termination means anyway. */
 	while (!g_terminate) {
 		diatom_msg m;
+		diatom_msg_kind k = diatom_proto_poll(&m, -1, false);
 
-		switch (diatom_proto_poll(&m, -1, false)) {
+		/* The other game goes on (its GO is there), or the link ended (its
+		 * socket cut, closed): once, and the launcher's RESUME follows */
+		if (link_fd >= 0 && !link_back && diatom_proto_watch_ready()) {
+			link_back = true;
+			diatom_proto_send("LINKBACK");
+		}
+		/* A state saved or loaded, or a reset, is never done inside a
+		 * frame; the launcher's panel over the hold offers none */
+		if (link_fd >= 0 && (k == DIATOM_MSG_SAVE || k == DIATOM_MSG_LOAD || k == DIATOM_MSG_RESET)) {
+			diatom_port_log(DIATOM_LOG_WARN, "the link holds the game: no state or reset now");
+			if (k != DIATOM_MSG_RESET)
+				diatom_proto_send(k == DIATOM_MSG_SAVE ? "ERROR\tcode=save_failed\tmsg=%s"
+				                                       : "ERROR\tcode=state_rejected\tmsg=%s", m.path);
+			continue;
+		}
+
+		switch (k) {
 		case DIATOM_MSG_RESUMING:
 			/* The launcher has let the display go, its last frame the paused
 			 * one: what comes before RESUME (a state loaded, a reset) is
@@ -1718,9 +1750,47 @@ static bool menu_pause(const diatom_session *sn)
 
 	bg_report(true, true);
 	g_paused = true;
-	resumed = menu_pause_inner(sn);
+	/* A menu on one linked handheld pauses both games (DESIGN.md 11.72):
+	 * Gambatte tells the other one's core, which holds its game (link_hold
+	 * there) until this one goes on */
+	if (g_core->link_pause) g_core->link_pause(true);
+	resumed = menu_pause_inner(sn, -1);
+	if (resumed && g_core->link_pause) g_core->link_pause(false);
 	g_paused = false;
 	return resumed;
+}
+
+/* The Link Cable's hold: the other handheld's game paused (its menu, its
+ * lock) while this one's waits on the link, and its Gambatte said so
+ * (HOLD, mk/patches/gambatte-link.patch). The core asks for this from
+ * inside its frame (DIATOM_ENV_LINK_HOLD), the frame half run: the game is
+ * paused as for the menu, PAUSED for=link, the launcher saying why over
+ * it, until the link's socket `fd` has something to read (the other one's
+ * GO, or the link's end: a lost link is cut, src/link.c) and the launcher
+ * hands the display back. 1 then; 0 when the launcher ended the game
+ * meanwhile (Quit, POWER); -1 with no launcher, or a menu already open
+ * (the core waits in its read). The frame loop counts the time as a
+ * pause's (g_link_held_us). */
+static int link_hold(int fd)
+{
+	const uint64_t t0 = diatom_port_now_us();
+	bool resumed;
+
+	if (!g_hold_sn || g_paused || fd < 0 || !diatom_proto_connected()) return -1;
+	printf("diatom: the other game paused: holding this one\n");
+	diatom_port_fast_clock(false, false);
+	diatom_port_power(DIATOM_POWER_FULL);
+	bg_report(true, true);
+	g_paused = true;
+	snprintf(g_pause_for, sizeof g_pause_for, "%s", "link");
+	resumed = menu_pause_inner(g_hold_sn, fd);
+	diatom_proto_watch_fd(-1);
+	g_paused = false;
+	g_link_held_us += diatom_port_now_us() - t0;
+	if (!resumed) g_link_hold_stop = true;
+	printf("diatom: the link hold ends after %.1f s (%s)\n",
+	       (double)(diatom_port_now_us() - t0) / 1e6, resumed ? "the game goes on" : "the game ends");
+	return resumed ? 1 : 0;
 }
 
 /* One game, start to finish. Extracted so the protocol loop can run it
@@ -3284,6 +3354,10 @@ static int run_session_inner(const diatom_session *sn)
 	               __atomic_load_n(&g_sound_made, __ATOMIC_RELAXED), g_pictures, 0);
 	hud_hide();
 
+	g_hold_sn = sn;
+	g_link_held_us = 0;
+	g_link_hold_stop = false;
+	diatom_env_link_hold(link_hold);
 	while (!diatom_port_should_quit() && !g_terminate && !stop && !diatom_env_core_quit() &&
 	       (sn->limit <= 0 || frames < sn->limit)) {
 		uint64_t now;
@@ -3456,6 +3530,9 @@ static int run_session_inner(const diatom_session *sn)
 			/* The game ended itself (env.c, RETRO_ENVIRONMENT_SHUTDOWN): no
 			 * frame more, and the session ends as a quit does */
 			if (diatom_env_core_quit()) break;
+			/* The Link Cable held this frame (link_hold): the turn ends
+			 * with it, and the pause below takes the hold as a menu's */
+			if (g_link_held_us) break;
 
 			/* Immediately after the frame the core produced, and before
 			 * anything else can touch memory. This one line is why
@@ -3585,7 +3662,9 @@ static int run_session_inner(const diatom_session *sn)
 			}
 		}
 
-		{
+		/* Nothing over the launcher's screen once it ended the game in a
+		 * hold (link_hold) */
+		if (!g_link_hold_stop) {
 			uint64_t p0 = diatom_port_now_us();
 			/* A frame run undrawn is not presented: its pixels are the last
 			 * drawn frame's, already on the panel, and presenting them again
@@ -3848,7 +3927,8 @@ static int run_session_inner(const diatom_session *sn)
 		 * the launcher it opens the launcher's menu. On release, and only for a
 		 * press this loop saw, unless that press became a chord: a MENU still
 		 * held when a menu resumes the game was not pressed here. */
-		if ((menu_armed && !menu_chorded &&
+		if (g_link_held_us ||
+		    (menu_armed && !menu_chorded &&
 		     ((prev_buttons & ~buttons) & DIATOM_BIT(DIATOM_BTN_MENU))) ||
 		    take_pause_request()) {
 			menu_armed = false;
@@ -3861,13 +3941,21 @@ static int run_session_inner(const diatom_session *sn)
 				/* The menu is the launcher's, at the governor's clock and
 				 * under no ceiling; a fast game takes the top one back on
 				 * its next turn, and a game at 1x its ceiling here. */
-				diatom_port_fast_clock(false, false);
-				diatom_port_power(DIATOM_POWER_FULL);
-				if (card_later) {
-					card_later = false;
-					card_frame(sn->card, false);
+				if (g_link_held_us) {
+					/* The Link Cable's hold was this pause, inside the
+					 * frame (link_hold): its time and how it ended */
+					pause_t0 -= g_link_held_us;
+					resumed = !g_link_hold_stop;
+					g_link_held_us = 0;
+				} else {
+					diatom_port_fast_clock(false, false);
+					diatom_port_power(DIATOM_POWER_FULL);
+					if (card_later) {
+						card_later = false;
+						card_frame(sn->card, false);
+					}
+					resumed = menu_pause(sn);
 				}
-				resumed = menu_pause(sn);
 				diatom_port_power(power_fast ? DIATOM_POWER_FULL : g_power_level);
 				g_power_calm_us = diatom_port_now_us() + 1000000;
 				power_drops = diatom_audio_dropped();
@@ -4107,6 +4195,9 @@ static int run_session_inner(const diatom_session *sn)
 	 * quick load is not handed to a game that is over. */
 	bg_report(true, false);
 	diatom_env_poll_hook(NULL);
+	diatom_env_link_hold(NULL);
+	g_hold_sn = NULL;
+	g_link_hold_stop = false;
 
 	/* Both paths, and in this order: the game's own save first, because losing
 	 * it is a defect, then the state, which is a convenience. */

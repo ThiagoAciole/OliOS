@@ -15,12 +15,20 @@
  * again. Started by the Smart Pro's init before the launcher; runs until
  * killed. Linux only.
  *
+ * The launcher's stick calibration talks to it on SP_SOCK, root's alone
+ * (tools/sppad_ctl.c; src/device/sppad_sticks.c, the commands in
+ * tools/sppad.h): each way's gain, kept by the calibration and given at
+ * each start, or the readings as they are while it measures. Each command
+ * but a question is logged.
+ *
  *   sppad [-v]      -v: each frame's buttons and raw sticks to stderr
  *
- * Without -v the log still has the sticks' readings: each half's centre and
- * the furthest raw reading seen each way, when they have moved on, at most
- * every STICK_LOG_MS, so a tester's logs say how the sticks read (the kit's
- * notes promise it) and the log stops growing once the ends are found.
+ * Without -v the log still has the sticks' readings: each stick's centre
+ * once learned, with how far its readings at rest spread (SP_STILL_SPREAD),
+ * then each half's centre and the furthest raw reading seen each way, when
+ * they have moved on, at most every STICK_LOG_MS, so a tester's logs say how
+ * the sticks read (the kit's notes promise it) and the log stops growing
+ * once the ends are found.
  */
 #include "sppad.h"
 
@@ -179,9 +187,12 @@ int main(int argc, char **argv)
 	bool          silent[SP_HALVES] = { false, false };
 	sp_axis       logged_x[SP_HALVES], logged_y[SP_HALVES];
 	unsigned long logged_at[SP_HALVES] = { 0, 0 };
+	bool          rest_said[SP_HALVES] = { false, false };
 	bool          verbose = argc > 1 && !strcmp(argv[1], "-v");
+	/* The calibration's order (tools/sppad.h): x, y, rx, ry */
+	sp_axis *const axes[SP_AXES] = { &ax[SP_LEFT], &ay[SP_LEFT], &ax[SP_RIGHT], &ay[SP_RIGHT] };
 	struct sigaction sa;
-	int pad, h;
+	int pad, ctl, h;
 
 	memset(&sa, 0, sizeof sa);
 	sa.sa_handler = on_signal;
@@ -213,9 +224,11 @@ int main(int argc, char **argv)
 	}
 	fprintf(stderr, "sppad: Smart Pro Gamepad up, the left half on %s, the right on %s\n",
 	        halves[SP_LEFT].port, halves[SP_RIGHT].port);
+	if ((ctl = sp_listen(SP_SOCK)) < 0)
+		fprintf(stderr, "sppad: no calibration socket %s; the sticks learn their reach as they go\n", SP_SOCK);
 
 	while (!stop) {
-		struct pollfd pf[SP_HALVES];
+		struct pollfd pf[SP_HALVES + 1];
 		int np = 0, which[SP_HALVES], i;
 		unsigned long t;
 
@@ -225,7 +238,13 @@ int main(int argc, char **argv)
 				pf[np].events = POLLIN;
 				which[np++] = h;
 			}
-		if (poll(pf, (nfds_t)np, 500) < 0 && errno != EINTR) break;
+		if (ctl >= 0) {
+			pf[np].fd = ctl;
+			pf[np].events = POLLIN;
+			pf[np].revents = 0;
+		}
+		if (poll(pf, (nfds_t)np + (ctl >= 0), 500) < 0 && errno != EINTR) break;
+		if (ctl >= 0 && (pf[np].revents & POLLIN)) sp_serve(ctl, axes, SP_PEER_UID);
 		for (i = 0; i < np; i++) {
 			uint8_t buf[64];
 			sp_frame fr[16];
@@ -264,6 +283,15 @@ int main(int argc, char **argv)
 		for (h = 0; h < SP_HALVES; h++) {
 			const sp_axis *x = &ax[h], *y = &ay[h];
 
+			/* Each centre once, with how still the readings it came from
+			 * were: what SP_STILL_SPREAD stands on */
+			if (!rest_said[h] && x->learned && y->learned) {
+				rest_said[h] = true;
+				fprintf(stderr, "sppad: the %s stick at rest: x %d (%d readings within %d raw), y %d (within "
+				        "%d); a spread over %d started the count again %d times\n", halves[h].name,
+				        x->centre, SP_CENTRE_READS, x->still, y->centre, y->still, SP_STILL_SPREAD,
+				        x->moves + y->moves);
+			}
 			if (!x->learned || t - logged_at[h] < STICK_LOG_MS) continue;
 			if (x->lo == logged_x[h].lo && x->hi == logged_x[h].hi && x->centre == logged_x[h].centre &&
 			    y->lo == logged_y[h].lo && y->hi == logged_y[h].hi && y->centre == logged_y[h].centre)
@@ -291,6 +319,10 @@ int main(int argc, char **argv)
 	emit(pad, EV_SYN, SYN_REPORT, 0);
 	ioctl(pad, UI_DEV_DESTROY);
 	close(pad);
+	if (ctl >= 0) {
+		close(ctl);
+		unlink(SP_SOCK);   /* in sppad's own folder, closed to others */
+	}
 	for (h = 0; h < SP_HALVES; h++) {
 		if (port[h] >= 0) close(port[h]);
 		fprintf(stderr, "sppad: the %s half: %lu frames, %lu bytes passed over, %lu lost; its stick"

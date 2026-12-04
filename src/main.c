@@ -6836,6 +6836,10 @@ static int port_menu_main(int argc, char **argv)
 	plat_input_alone();
 	plat_settings_init();
 	levels_init();   /* the boosts past the top kept from before (src/levels.c) */
+	/* The sticks' gains from their calibration, before any game or port
+	 * reads them (src/stickcal.h): nothing where none was kept, or on a
+	 * handheld whose sticks take none */
+	stickcal_apply(db_dev());
 	if (!ui_init(a.r, P_FONT)) fprintf(stderr, "port menu: font init failed\n");
 	ui_fonts_for(i18n_lang());
 	page_fonts_init(P_FONT);
@@ -8581,6 +8585,10 @@ int main(int argc, char *argv[])
 	 * the shipped default ahead of the level the player last chose. */
 	plat_settings_init();
 	levels_init();   /* the boosts past the top kept from before (src/levels.c) */
+	/* The sticks' gains from their calibration, before any game or port
+	 * reads them (src/stickcal.h): nothing where none was kept, or on a
+	 * handheld whose sticks take none */
+	stickcal_apply(db_dev());
 	t_mark("settings");
 
 	/* Before ui_init, which is where the sizes are decided; it persists across

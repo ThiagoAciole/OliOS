@@ -47,6 +47,10 @@ typedef struct {
 	 * games partition */
 	int part_boot, part_root_a, part_root_b, part_games;
 	unsigned helpers;        /* dev_helper bits */
+	/* src/device/<this>_sticks.c: what reads its sticks, for the stick
+	 * calibration (src/stickcal.h), the file that answers plat_stick_gains;
+	 * NULL where the sticks take no gains or there are none */
+	const char *sticks;
 	/* The Shader and Strength lists' pictures its payload carries
 	 * (res/shaderdemo/<this>/, src/shaderdemo.h): the size the launcher
 	 * draws at on its panel, "640x480" on the Pixel 2 and the R36S. NULL for

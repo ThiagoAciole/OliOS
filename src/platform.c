@@ -13,6 +13,7 @@
 #include "keyrepeat.h" /* hold-to-repeat's 300 ms and 90 ms, which portkeys repeats on too */
 #include "platform.h"
 #include "spawn.h"
+#include "stickcal.h" /* plat_stick_tuning_here: the handheld's stick reader */
 
 #include "levels.h"
 #include "osdbar.h" /* the volume and brightness bar, drawn here and elsewhere */
@@ -347,6 +348,7 @@ void plat_in_axis(int code, int value, int min, int max, int flat) { ie_axis(eng
 void plat_in_abs(int code, int value) { ie_abs(engine(), code, value); }
 void plat_sticks_raw(bool on) { ie_sticks_raw(engine(), on); }
 bool plat_stick_at(int stick, int *x, int *y) { return ie_stick_at(engine(), stick, x, y); }
+bool plat_stick_tuning_here(void) { return stickcal_here(); }
 
 void plat_in_sync(in_state *st)
 {

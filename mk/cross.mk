@@ -20,8 +20,11 @@ MCPU := -mcpu=$(ZYDEV_MCPU)
 PROFILE_SRC := src/device/$(DEVICE)_profile.c src/device/td_model.c $(wildcard src/device/$(DEVICE)_model.c) \
                src/device/pixel2_coreopts.c \
                $(filter-out src/device/pixel2_coreopts.c,$(wildcard src/device/$(ZYDEV_BACKEND)_coreopts.c))
+# and what reads its sticks for the stick calibration, where its build names
+# one (ZYDEV_STICKS, src/device/build.h's `sticks`: src/device/<it>_sticks.c)
 SRC := $(I18N_TABLES) $(filter-out $(I18N_TABLES),$(wildcard src/*.c)) $(wildcard src/ds/*.c) src/device/$(ZYDEV_BACKEND).c \
-       $(wildcard src/device/$(ZYDEV_BACKEND)_hw.c) $(PROFILE_SRC)
+       $(wildcard src/device/$(ZYDEV_BACKEND)_hw.c) $(PROFILE_SRC) \
+       $(if $(ZYDEV_STICKS),src/device/$(ZYDEV_STICKS)_sticks.c)
 CC ?= aarch64-linux-gnu-gcc
 
 VERSION ?= 0.0
@@ -245,7 +248,7 @@ $(BUILD)/zyhome: tools/zyhome.c tools/zychord.h src/ctl.c src/ctl.h \
 
 # The Smart Pro's two serial halves as one gamepad (tools/sppad.c), which
 # the system's start script runs before ZyperOS (plastron's package/zyperos)
-SPPAD_SRC := tools/sppad.c tools/sppad_frame.c
+SPPAD_SRC := tools/sppad.c tools/sppad_frame.c tools/sppad_ctl.c
 $(BUILD)/sppad: $(SPPAD_SRC) tools/sppad.h
 	mkdir -p $(BUILD)
 	$(CC) -O2 $(MCPU) -Wall -Wextra -Werror -std=gnu11 -D_GNU_SOURCE $(LDFLAGS) -o $@ $(SPPAD_SRC)

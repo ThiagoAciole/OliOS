@@ -9158,6 +9158,15 @@ Brick's kernel has no USB host, so its port is never read for a link).
   opens "Linked with ..." and "While a menu is open on one, the other one
   waits.",
   A to stop, B to close.
+- **A menu on one pauses both games.** A menu open on a Pixel 2 used to
+  freeze the R36S it was linked with, and then that game reset itself.
+  While a menu (or MENU's lock) is open on one handheld, the
+  other one's game is paused too, the moment it next waits on the link,
+  and a panel over it says why: **Link Cable** over "Pixel 2 0C11 paused
+  its game", "This game goes on when that one does.", X Quit. It goes on by
+  itself when the other one's does, or when the link is lost. Only when
+  both run this ZyperOS: with an older one on the other end the game there
+  waits at its next transfer, as before (**Gambatte**, below).
 - A stop that brings the Wi-Fi back says "Bringing the Wi-Fi back" while it
   does, a second or two, as File Transfer's hotspot says its own.
 - X is Quit in every state of the page, as from any row of the in-game menu
@@ -9293,34 +9302,80 @@ for 6 s is the link lost: the core's link turned off at once, one notice,
 "Link lost", and the row says Lost. A bye (the other one stopped, or its
 game ended) says "Pixel 2 0C11 left the link". A third handheld's hello is
 told busy. Every end of the game says bye and takes the network down.
+A lost link (no beat, a bye) also cuts the game's own connection in the
+kernel at once, that one alone: the game's port at the core's end on the
+host, at the other's on the joiner, and the other handheld's address at the
+other end, as the port is inside Linux's ephemeral range and another
+connection can have it too (`linknet_cut`: SOCK_DESTROY over
+NETLINK_SOCK_DIAG, which each handheld's kernel has with
+`CONFIG_INET_DIAG_DESTROY`, the Pixel 2's and R36S's 7.1 and the Brick's
+and Smart Pro's 4.9 alike), so a core waiting
+in its read for the other's answer returns at once, the game reads a cable
+pulled, and the next frame comes. On the cable, the cable out is the link
+lost at once, not 6 s later: the host's port has no power (VBUS), or the
+joiner's port gives none or its network is gone (`cable_out`). The hello
+and the welcome carry a fifth field, the words this ZyperOS knows
+(`LINK_FEATURE_PAUSE`, "pause"); an older one sends four fields and reads
+only four, so it ignores the fifth, and a peer that sends none is an older
+ZyperOS: its game is never sent HOLD (below), and the log says so.
 
 **Gambatte.** Its link is two bytes each way a transfer over TCP, the side
 that clocks a transfer waiting for the other's answer, so the two games run
-in step: while a menu is open on one, the other stands still at its next
-transfer, ten seconds at most. The core options
-(`gambatte_gb_link_mode`, `gambatte_gb_link_network_port` and the server's
-address as twelve digits, `gambatte_gb_link_network_server_ip_1` to `_12`)
-go to Diatom as SETOPT while the game is paused, and the core reads them on
-its next frame. mk/patches/gambatte-link.patch makes the link safe to lose:
-a read or a write waits ten seconds at most (a peer gone without a word
-froze the game until TCP gave up), no SIGPIPE, the two bytes read whole, a
-closed peer noticed, a lost connection tried again every second on a
-monotonic clock (it was five seconds of CPU time), a connect that waits half
-a second, SO_REUSEADDR for a second game hosting at once, and the link
-ended with its game (Diatom keeps the core loaded between games). It also
-mends the core's own serial shift: a byte read in the middle of a transfer
-took the value's top bits again at every read, so a game that waits on SC
-read every byte as 0x00 or 0xFF. Diatom keeps up to 64 options a game (32
-until the Link Cable's fourteen came).
+in step. The core options (`gambatte_gb_link_mode`,
+`gambatte_gb_link_network_port`, the server's address as twelve digits,
+`gambatte_gb_link_network_server_ip_1` to `_12`, and
+`gambatte_gb_link_pause`, enabled when both launchers said "pause") go to
+Diatom as SETOPT while the game is paused, fifteen in all, and the core
+reads them on its next frame. mk/patches/gambatte-link.patch makes the link
+safe to lose and to pause:
+
+- **A menu pauses both.** As Diatom opens a menu it calls the core's
+  `retro_zyperos_link_pause(true)`, and `false` as the game goes on; the
+  core says HOLD `{0, 'H'}` and GO `{0, 'G'}` to the other core on the
+  link. Every unit on it is two bytes, written and read whole, by the
+  game's thread alone on each side: a request `{value, 0 or 1}`, a reply
+  `{value, 128}`, HOLD or GO. The second byte tells them apart, and no
+  game's unit has 'H' or 'G' there, so wherever one comes (before a
+  request, between a request and its reply) it is read as itself, never as
+  a game byte. The side that reads HOLD where it waits on the other (the
+  master for its answer, the slave at its next transfer) asks Diatom to
+  hold its game (`RETRO_ENVIRONMENT_PRIVATE | 0x5A4C`, with the socket);
+  Diatom holds it inside the frame as a menu does (PAUSED for=link; the
+  launcher's panel over it, src/link_screen.c's `link_held`) until the
+  socket has something to read (GO, or the link's end), says LINKBACK, and
+  goes on at the launcher's RESUME. GO goes only on the connection HOLD
+  went on, and neither is sent unless both cores know them (the option): an
+  older core would read HOLD as a game byte. A frontend that cannot hold
+  (RetroArch) waits in the read.
+- **No wait of its own.** A read waits for as long as the other one is
+  there: a paused one says HOLD, and one that went is cut by its launcher
+  (above). Its ten-second wait (SO_RCVTIMEO) read the other player's open
+  menu as a cable pulled, and Double Dragon II reset itself (2026-12-03).
+- No SIGPIPE, the two bytes read whole, a closed peer noticed, a lost
+  connection tried again every second on a monotonic clock (it was five
+  seconds of CPU time), a connect that waits half a second, SO_REUSEADDR
+  for a second game hosting at once, and the link ended with its game
+  (Diatom keeps the core loaded between games). It also mends the core's
+  own serial shift: a byte read in the middle of a transfer took the
+  value's top bits again at every read, so a game that waits on SC read
+  every byte as 0x00 or 0xFF.
+
+Diatom keeps up to 64 options a game (32 until the Link Cable's came).
 
 **The parts.** src/link.c (no SDL; every action through `link_ops`, which
 tools/link-check.c fakes: `check-link`), src/linknet.c (the datagram
 socket), src/link_screen.c (the row's state, the page, the ops on the
 device), src/linkpanel.c (the panel). tools/gblink-loopback.c links two
 Gambatte cores built for a computer over the loopback and holds the core's
-side: bytes that cross whole both ways, a peer stopped for 13 s costing the
-other one frame of ten seconds and no more, the link back by itself, and an
-unloaded game freeing the other at once.
+side: bytes that cross whole both ways; a pause on one holding the other
+within half a second and letting it go within half a second of GO, both
+ways, HOLD sent in the middle of a transfer, no byte of either game moved
+and no new connection; no HOLD with the option off; a stopped peer waited
+for past the old ten seconds until the socket is cut, then let go within
+half a second; the link back by itself; and an unloaded game freeing the
+other at once. tools/gblink-diatom.py holds Diatom's part (PAUSED for=link,
+LINKBACK) and tools/linkcut-check.c the cut on a Linux kernel
+(`check-link-cut`, with each board's kernel config).
 
 On mGBA: `ask-link-gambatte` (the question), `gamemenu-link-mgba` (the
 row), `info-core-shelf` and `info-core-own` (the details page's Core row),
@@ -9331,7 +9386,8 @@ capitals (`keyhint.close_tiles`; a panel's foot keeps "close").
 
 Host shots: `link-tiles`, `link-starting`, `link-waiting`, `link-looking`,
 `link-found`, `link-joining`, `link-linked`, `link-lost`, `link-failed` and
-`link-stopping` (`--link KIND`), and `gamemenu-link` and
+`link-stopping`, and `link-held` (the other one's menu open) (`--link
+KIND`), and `gamemenu-link` and
 `gamemenu-link-no-adapter` on the row (`--gamemenu 4 --link KIND`, the Game
 Boy shelf on Gambatte).
 
@@ -9468,23 +9524,52 @@ each unit. My R36S-V21 on test.10 (#558's range line, of -1800..1800): X
 centres a stick at rest and scales both halves alike, so a game reads the
 short side as a part push: Mario walks left and runs right.
 
-**Where it is fixed.** In the driver, so every program that reads the pad gets
-it: Diatom, PortMaster's ports (SDL, gptokeyb), standalone emulators and
-PICO-8. plastron's kernel patch 8-px2-joypad-stick-tuning gives the joypad
-driver eight files, `abs_{x,y,rx,ry}_{neg,pos}_tuning`, one gain (percent,
-1 to 1000) for each way the input device reports, before the driver's invert.
-The launcher keeps each way's reach in the handheld's database
-(`stick.x.neg` ... `stick.ry.pos`) and writes the gains at each start, before
-any game or port reads the pad. Nothing kept, nothing written: the device
-tree's gains, as before. SDL scales an axis min..max as one line, so the
-input layer above the driver could not give two halves two scales.
+**Where it is fixed.** In what reads the sticks, below every program, so
+every program that reads the pad gets it: Diatom, PortMaster's ports (SDL,
+gptokeyb), standalone emulators and PICO-8. The launcher keeps each way's
+reach in the handheld's database (`stick.x.neg` ... `stick.ry.pos`) and, at
+each start before any game or port reads the pad, gives each way the gain
+(percent, 1 to 1000, of a read at the measure) that takes it to full scale.
+Nothing kept, nothing given: the reader's own, as before. SDL scales an axis
+min..max as one line, so the input layer above the reader could not give two
+halves two scales.
 
-**Who has it.** A handheld whose joypad driver has the files
-(`plat_stick_tuning_here`): today the R36S. The Pixel 2's driver makes no
-files (no sticks), the Brick has no sticks, and the Smart Pro's sticks come
-from its pad program, not this driver. Elsewhere there is no Sticks row and no
-tutorial step. The host follows the profile worn (`stick_gains`), so shots and
-desk mode show what the handheld does.
+**The stick readers.** The calibration is modular as every other device
+feature is, so each handheld with sticks of a new kind adds a file and
+nothing else. The calibration, its screen and the tutorial step name no
+handheld: they talk to one reader (`stickcal_gains`, `src/stickcal.h`: here,
+measure, read, write, own), which the handheld's own file gives
+(`plat_stick_gains`), `src/device/<name>_sticks.c`, named by its build
+(`src/device/build.h`, `sticks`; `ZYDEV_STICKS`). No file, no reader (the
+weak default): no Sticks row and no tutorial step. A handheld with sticks of
+another kind adds its file and names it; nothing shared changes.
+
+- **The R36S** (`rocknix_sticks.c`): plastron's kernel patch
+  8-px2-joypad-stick-tuning gives its joypad driver eight files,
+  `abs_{x,y,rx,ry}_{neg,pos}_tuning`, one gain for each way the input device
+  reports, before the driver's invert. The measure writes 100 in all eight.
+  Its own: the device tree's gains (Reset, below). The Pixel 2, on the same
+  kernel, has no sticks and its driver makes no files.
+- **The Smart Pro** (`sppad_sticks.c`): no driver reads its controls; its
+  pad program sppad does (`tools/sppad.c`), started before the launcher, and
+  every program reads the gamepad sppad makes, -1800..1800 each way. sppad
+  takes the same gains on its socket (`/run/sppad/sppad.sock`, the commands
+  in `tools/sppad.h`), root's alone as the launcher's own command socket is
+  (`src/ctl.c`): its folder 0700 and sppad's, the socket 0600, and a peer
+  of any other user closed unanswered (`tools/sppad_ctl.c`); the measure
+  has it send each reading's distance from the centre as it is, no dead
+  zone, no gain. Its own: each way learns its reach
+  as it goes (a third of the centre's value until the stick goes further),
+  as before the calibration, and that is how it reads one: minus the gain
+  its reach so far comes to, so a cancel puts the learning back, not a
+  number. Its centre is the mean of 8 readings at rest; a spread over 200
+  raw, TrimUI's own line for a stick moved (MainUI's calibration, firmware
+  1.1.1), starts the count again, and its log says each centre's spread.
+  TrimUI's own calibration on the eMMC is not read (ZyperOS never touches
+  the eMMC).
+
+The host follows the profile worn (`stick_gains`, the R36S's and the Smart
+Pro's), so shots and desk mode show what the handheld does.
 
 **The row.** **Sticks** in a game's Controls tab and in MENU > System, after
 Hotkeys, valued **Default** or **Calibrated**. A opens the calibration over
@@ -9512,24 +9597,26 @@ gauge: a circle with the stick's dot and the outline it has reached.
 4. Both done: the reaches are kept, the gains written, **reward**, and Try It
    opens in the measure's place.
 
-The reads are taken at gain 100 on every way (the driver's clamp at full
-scale hid the true end at the board's 200). The rules and the outline are on
-the scale a game had before, so the shape is what a game reads today. The
-gain kept for a way is the one that meets full scale (1800) at 98% of its
-reach: a push to the edge seldom comes back to the very furthest point, so 2%
-of travel stays spare, as muOS's joycal keeps.
+The reads are the reader's measure on every way (on the R36S gain 100: the
+driver's clamp at full scale hid the true end at the board's 200). The rules
+and the outline are on the scale a game had before, so the shape is what a
+game reads today. The gain kept for a way is the one that meets full scale
+(1800) at 98% of its reach: a push to the edge seldom comes back to the very
+furthest point, so 2% of travel stays spare, as muOS's joycal keeps.
 
 While the screen is up the sticks are read as they are (`plat_sticks_raw`):
-the R36S's left stick moves no cursor. B cancels and writes back the eight
-gains read before the measure, exactly. Any other button plays **deny**.
+the R36S's left stick moves no cursor. B cancels and gives back the eight
+gains read before the measure, exactly (a learning way learning again). Any
+other button plays **deny**.
 
 **Reset.** With a calibration kept, X is **Reset** in the keys. It asks first
 (11.3's question, the cursor on Cancel): **Reset Sticks**, "Put back the
 sticks as they came? Your calibration goes.", Reset in the warning color.
-Reset deletes the kept reaches and writes the device tree's gains back, read
-from the joypad's own node (`of_node`, its `abs_*-tuning` values, 180 where
-one is missing, as the driver's default; an inverted axis takes the other
-side's gain, as the driver does).
+Reset deletes the kept reaches and puts back the reader's own. On the R36S,
+the device tree's gains, read from the joypad's own node (`of_node`, its
+`abs_*-tuning` values, 180 where one is missing, as the driver's default; an
+inverted axis takes the other side's gain, as the driver does); on the Smart
+Pro, every way learning its reach as it goes.
 
 **Try It.** **Try It**, a stand-in game's strip with Zyper, whole, from his
 side (my picks in the stick calibration Zyper lab, 2026-12-03: the mark's
@@ -9565,12 +9652,21 @@ button press is a wrong one, and Zyper says to use the sticks, or, while it
 waits for the rest, to let go of them. START skips, and a skip leaves the
 sticks as they were.
 
-**Performance.** Nothing runs in a game: the gains are written once at the
-launcher's start, and the driver applies them in the poll it already runs.
+**Performance.** Nothing runs in a game: the gains are given once at the
+launcher's start, and the reader applies them where it already scales each
+reading (the R36S's driver in its poll, sppad in each frame it reads).
 
 **Checks.** `check-stickcal` (the gain from a reach, the eight files written
 only where a reach is kept, 100 for the measure, the device tree's gains with
-its inverts from a stand-in folder, the measure's rules from scripted spins),
+its inverts from a stand-in folder, the measure's rules from scripted spins,
+all through the R36S's reader as before the readers had a file each; and
+the shared files naming no handheld, no reader and no device path),
+`check-stickcal-sppad` (the Smart Pro's reader against sppad's own side on a
+socket: each way kept, given and read back on the way it names, the measure,
+a cancel, Try It, Reset, sppad not answering), `check-sppad` (the centre at
+rest only, each way's gain, the measure's readings, the commands),
+`check-platform-hooks` (each sticks file a build names answers
+`plat_stick_gains`),
 `check-stickhero` (Try It's hills keep their greens as they go by; Zyper's
 head by a push under the line and no leg for it, a whole jump past it up in
 **zyper-hop** and **quick** before the next, lying past it down, his walk

@@ -13,7 +13,9 @@ The platform files are each device's backend (ZYDEV_BACKEND in
 config/device/<id>.mk, as the cross build reads it): src/device/<backend>.c
 with the .c files it includes (the R36S's includes the Pixel 2's) and its
 <backend>_hw.c. A platform file defining a plat_ or device_ function that no
-header marks fails too, so a new hook comes with its mark.
+header marks fails too, so a new hook comes with its mark. A device's sticks
+file (ZYDEV_STICKS: src/device/<sticks>_sticks.c, what reads its sticks for
+the stick calibration) is held the same, and defines plat_stick_gains.
 
 Then a link: a platform file with only the required hooks (each one a stub
 written from its declaration), linked with platform_default.c and a file
@@ -31,7 +33,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HEADERS = ['src/platform.h', 'src/device.h', 'src/usbpeer.h', 'src/usbport.h', 'src/hwreport.h']
+HEADERS = ['src/platform.h', 'src/device.h', 'src/usbpeer.h', 'src/usbport.h', 'src/hwreport.h', 'src/stickcal.h']
 DEFAULTS = 'src/platform_default.c'
 HOOK = r'(?:plat|device)_[a-z0-9_]+'
 MARK = re.compile(r'^/\*\s*(required|optional: [^*]+?|shared: [A-Za-z0-9_./]+)\s*\*/$')
@@ -108,6 +110,15 @@ def backends():
     return sorted(out)
 
 
+def sticks_files():
+    out = set()
+    for mk in sorted(glob.glob(os.path.join(ROOT, 'config/device/*.mk'))):
+        m = re.search(r'^ZYDEV_STICKS = (\S+)', read(os.path.relpath(mk, ROOT)), re.M)
+        if m:
+            out.add('src/device/%s_sticks.c' % m.group(1))
+    return sorted(out)
+
+
 def main():
     hooks = {}
     for h in HEADERS:
@@ -153,6 +164,20 @@ def main():
             elif n not in hooks:
                 fail(f'{where[0]} defines {n}, which no header in {", ".join(HEADERS)} declares with a mark')
 
+    sticks = sticks_files()
+    for f in sticks:
+        if not os.path.exists(os.path.join(ROOT, f)):
+            fail(f'{f}, a device\'s sticks file (ZYDEV_STICKS), is not there')
+            continue
+        got = definitions(f)
+        if 'plat_stick_gains' not in got:
+            fail(f'{f}, a device\'s sticks file (ZYDEV_STICKS), does not define plat_stick_gains')
+        for n, where in sorted(got.items()):
+            if n in shared:
+                fail(f'{where[0]} defines {n}, which src/{shared[n]} defines for every device (shared)')
+            elif n not in hooks:
+                fail(f'{where[0]} defines {n}, which no header in {", ".join(HEADERS)} declares with a mark')
+
     link(required, optional, hooks)
 
     if fails:
@@ -160,7 +185,8 @@ def main():
         return 1
     print(f'ok: {len(hooks)} hooks marked ({len(required)} required, {len(optional)} optional with a '
           f'default, {len(shared)} shared); {len(bks)} platform files ({", ".join(bks)}) define every '
-          f'required one; the required ones and the defaults link whole')
+          f'required one; {len(sticks)} sticks files answer plat_stick_gains; the required ones and the '
+          f'defaults link whole')
     return 0
 
 
@@ -174,7 +200,7 @@ def link(required, optional, hooks):
     except (OSError, subprocess.CalledProcessError):
         fail('no SDL2 headers (pkg-config --cflags sdl2) for the link of the required hooks and the defaults')
         return
-    inc = '#include "device.h"\n#include "hwreport.h"\n#include "usbpeer.h"\n#include "usbport.h"\n'
+    inc = '#include "device.h"\n#include "hwreport.h"\n#include "stickcal.h"\n#include "usbpeer.h"\n#include "usbport.h"\n'
     with tempfile.TemporaryDirectory() as d:
         stubs = inc + ''.join('%s { __builtin_trap(); }\n' % hooks[n][1] for n in required)
         refs = inc + 'void *const hook_refs[] = {\n' + ''.join('\t(void *)%s,\n' % n for n in required + optional) + '};\n'

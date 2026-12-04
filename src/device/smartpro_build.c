@@ -35,4 +35,6 @@ const dev_build device_build_smartpro = {
 	.part_games = 5,
 	.helpers = DEV_HELPER_PORTKEYS | DEV_HELPER_ZYHOME | DEV_HELPER_UPDATE | DEV_HELPER_BTPLAYER | DEV_HELPER_BTALSA |
 	           DEV_HELPER_SPPAD | DEV_HELPER_P2D | DEV_HELPER_PORTS | DEV_HELPER_P8FX,
+	/* sppad's gain for each direction, on its socket (tools/sppad.h) */
+	.sticks = "sppad",
 };

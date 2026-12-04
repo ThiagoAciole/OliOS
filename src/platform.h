@@ -198,14 +198,16 @@ void plat_grab_next(void (*done)(SDL_Surface *frame));   /* shared: platform.c *
  * (src/stickcal_screen.h) */
 void plat_sticks_raw(bool on);   /* shared: platform.c */
 /* Where stick `stick` (DEV_STICK_L, DEV_STICK_R) is now, as the kernel last
- * reported its axes (-1800..1800 on the R36S); false where the handheld has
- * no such stick, or before it reported */
+ * reported its axes (-1800..1800, STICKCAL_FULL, where the sticks can be
+ * calibrated); false where the handheld has no such stick, or before it
+ * reported */
 bool plat_stick_at(int stick, int *x, int *y);   /* shared: platform.c */
-/* Whether the sticks can be calibrated here: the joypad's driver has the
- * gain of each direction in sysfs (src/stickcal.h, stickcal_dir), so the
- * Sticks row shows (MENU > System, a game's Controls tab) and the
- * tutorial has its sticks step. No sticks, or a driver without them: no. */
-bool plat_stick_tuning_here(void);   /* optional: false */
+/* Whether the sticks can be calibrated here: the handheld's stick reader
+ * (src/stickcal.h, plat_stick_gains, its own file) takes a gain for each
+ * direction now, so the Sticks row shows (MENU > System, a game's Controls
+ * tab) and the tutorial has its sticks step. No sticks, or a reader that
+ * takes none: no. */
+bool plat_stick_tuning_here(void);   /* shared: platform.c */
 
 bool plat_input_init(void);   /* required */
 /* The in-game menu over a stopped program (zyperos.elf --port-menu,
@@ -379,8 +381,10 @@ void plat_resident_on_quick(void (*fn)(int what, const char *path));   /* shared
  * wrote it, or "shader" or "display" (path NULL) for the next */
 void plat_resident_on_hotkey(void (*fn)(const char *key, const char *path));   /* shared: resident.c */
 /* What the PAUSED that made plat_resident_wait return RES_PAUSED was for:
- * "reset" (Reset Game's hotkey: ask first) or "quit" (Quit's: stop), ""
- * for MENU's, the menu */
+ * "reset" (Reset Game's hotkey: ask first) or "quit" (Quit's: stop),
+ * "lock" (MENU's lock chord), "link" (the other linked handheld's menu:
+ * held until Diatom says LINKBACK, src/link_screen.h's link_held), "" for
+ * MENU's, the menu */
 const char *plat_resident_paused_for(void);   /* shared: resident.c */
 
 /* Called from inside plat_resident_wait when Diatom reports an achievement's

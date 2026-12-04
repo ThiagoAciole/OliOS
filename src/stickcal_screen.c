@@ -495,8 +495,8 @@ static void read_sticks(void)
 /* The gains that were there, back: a cancel, power, or a quit */
 static void put_back(const sc_page *p)
 {
-	if (p->have_before) stickcal_write(NULL, p->before);
-	else stickcal_apply(db_dev(), NULL);
+	if (p->have_before) stickcal_write(p->before);
+	else stickcal_apply(db_dev());
 }
 
 /* Reset's question; true when it reset */
@@ -506,7 +506,7 @@ static bool reset_ask(app *a, sc_page *p)
 
 	cq_text(CQ_STICKS_RESET, q, sizeof q);
 	if (!confirm_ask_over(a, CQ_STICKS_RESET, q, &p->st, p)) return false;
-	stickcal_reset(db_dev(), NULL);
+	stickcal_reset(db_dev());
 	g_sc.kept = false;
 	fprintf(stderr, "stickcal: reset, nothing kept\n");
 	return true;
@@ -522,9 +522,9 @@ static bool measure(app *a, sc_page *p)
 	g_sc.mode = SC_MEASURE;
 	g_sc.kept = stickcal_kept(db_dev());
 	g_sc.lean_stick = 0;
-	p->have_before = stickcal_read(NULL, p->before);
-	/* At gain 100 each way, so the driver's clamp hides no end */
-	stickcal_measure(NULL);
+	p->have_before = stickcal_read(p->before);
+	/* Read for the measure each way, so no clamp hides an end */
+	stickcal_measure();
 	plat_input_flush();
 	memset(&a->in, 0, sizeof a->in);
 	g_sc.now = plat_now_ms();
@@ -569,7 +569,7 @@ static bool measure(app *a, sc_page *p)
 			fprintf(stderr, "stickcal: kept left %d %d %d %d, right %d %d %d %d (at gain 100)\n",
 			        reach[0][0], reach[0][1], reach[0][2], reach[0][3],
 			        reach[1][0], reach[1][1], reach[1][2], reach[1][3]);
-			stickcal_apply(db_dev(), NULL);
+			stickcal_apply(db_dev());
 			uisound_play(DS_SOUND_REWARD);
 			saved = true;
 			break;
@@ -610,11 +610,11 @@ static void try_it(app *a, sc_page *p)
 		if (a->in.pressed[IN_ACCEPT]) { uisound_play(DS_SOUND_ACCEPT); break; }
 		if (menu_leaving(a)) break;
 		if (a->in.pressed[IN_Y]) {
-			/* The gains of before on the driver, or the calibration's
+			/* The gains of before on the reader, or the calibration's
 			 * back: what a game gets either way */
 			g_sc.before = !g_sc.before;
-			if (g_sc.before && p->have_before) stickcal_write(NULL, p->before);
-			else stickcal_apply(db_dev(), NULL);
+			if (g_sc.before && p->have_before) stickcal_write(p->before);
+			else stickcal_apply(db_dev());
 			/* ...and its ways are counted again, on these gains */
 			sh_recount(&g_sc.hero);
 			uisound_play(DS_SOUND_MOVE);
@@ -636,7 +636,7 @@ static void try_it(app *a, sc_page *p)
 		ui_frame_rest(8);
 	}
 	/* Whatever was tried, the calibration is what stays */
-	if (g_sc.before) stickcal_apply(db_dev(), NULL);
+	if (g_sc.before) stickcal_apply(db_dev());
 	panel_close(a, lv, !a->running);
 	plat_input_flush();
 	memset(&a->in, 0, sizeof a->in);

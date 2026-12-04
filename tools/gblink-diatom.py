@@ -3,7 +3,8 @@
 """The Link Cable on two Diatoms: Diatom's desktop build and Gambatte, with
 mk/patches/gambatte-link.patch, built for this computer, each Diatom told
 its side as the launcher tells it (src/link.c's link_opt_lines: the port,
-the server's twelve digits and the mode, as SETOPT over the paused game),
+the server's twelve digits, the pause (both say "pause", so a menu on one
+pauses both) and the mode, as SETOPT over the paused game),
 and tools/gblink-rom.py's test ROM in both. What crossed is read off each
 game's own screen (SAVE's preview=, the frame as Diatom has it).
 
@@ -15,16 +16,20 @@ game's own screen (SAVE's preview=, the frame as Diatom has it).
              (the same transfers), and what one sent last is what the
              other got last, give or take the transfer in flight
           C  the menu open on the client for 3 s (PAUSE, as the launcher's
-             in-game menu): the server waits and no byte goes bad, and
-             the counts go on after RESUME
+             in-game menu): the server's game is held (PAUSED for=link)
+             within a second and stays held, says LINKBACK within a second
+             of the client's RESUME and goes on at its own RESUME (this
+             script the launcher), no byte goes bad, and the counts go on
         skips (exit 0, "skipped") with no core built for this computer:
         tools/gblink-core.sh builds it
 
     python3 tools/gblink-diatom.py join HOST [--core C] [--diatom D]
         this computer as the joiner of a Pixel 2 that hosts (Link Cable,
-        Host): the launchers' hello on port 56399 (src/link.h), Diatom
-        the client of HOST's Gambatte once welcomed, a beat every half
-        second, bye at the end. In a window: Enter is START, arrows the
+        Host): the launchers' hello on port 56399 (src/link.h), saying
+        "pause", Diatom the client of HOST's Gambatte once welcomed (the
+        pause on if the welcome says "pause" too), a beat every half
+        second, bye at the end; a menu on the Pixel 2 holds the game here
+        until it goes on (PAUSED for=link, LINKBACK, RESUME). In a window: Enter is START, arrows the
         d-pad, Z and X are B and A. Ctrl-C ends it.
 
 The core is GBLINK_CORE, or build-native/gblink/gambatte_libretro.{dylib,so},
@@ -66,9 +71,10 @@ def free_port():
     raise SystemExit("gblink: no game port free in 56400 to 56420")
 
 
-def opt_lines(role, addr, port=GAME_PORT):
-    """src/link.c's link_opt_lines: the port, the address's twelve digits
-    and the mode last; off is the mode alone"""
+def opt_lines(role, addr, port=GAME_PORT, pause=True):
+    """src/link.c's link_opt_lines: the port, the address's twelve digits,
+    the pause (HOLD and GO, when both launchers say "pause") and the mode
+    last; off is the mode alone"""
     out = []
     if role != "off":
         octs = [int(x) for x in addr.split(".")]
@@ -77,6 +83,7 @@ def opt_lines(role, addr, port=GAME_PORT):
         out.append(f"SETOPT\tkey=gambatte_gb_link_network_port\tvalue={port}")
         out += [f"SETOPT\tkey=gambatte_gb_link_network_server_ip_{k + 1}\tvalue={d}"
                 for k, d in enumerate(digits)]
+        out.append(f"SETOPT\tkey=gambatte_gb_link_pause\tvalue={'enabled' if pause else 'disabled'}")
     out.append(f"SETOPT\tkey=gambatte_gb_link_mode\tvalue={MODE[role]}")
     return out
 
@@ -172,12 +179,28 @@ class Diatom:
         self.send(f"RUN\tcore={core}\trom={rom}\tpreview={self.tmp}/pause.bmp")
         return self.wait("RUNNING", 10) is not None
 
-    def link(self, role, addr, port=GAME_PORT):
+    def lines(self):
+        """The lines Diatom said so far, without waiting"""
+        self.s.settimeout(0)
+        try:
+            while True:
+                d = self.s.recv(65536)
+                if not d: break
+                self.buf += d
+        except (BlockingIOError, socket.timeout):
+            pass
+        out = []
+        while b"\n" in self.buf:
+            l, self.buf = self.buf.split(b"\n", 1)
+            out.append(l.decode(errors="replace"))
+        return out
+
+    def link(self, role, addr, port=GAME_PORT, pause=True):
         """As the launcher does it: over the paused game"""
         self.send("PAUSE")
         if not self.wait("PAUSED", 5): return False
         ok = True
-        for l in opt_lines(role, addr, port):
+        for l in opt_lines(role, addr, port, pause):
             self.send(l)
             ok = ok and (self.wait("OPTSET", 3) or "").endswith(l.split("\t")[1][4:])
         self.send("RESUME")
@@ -235,8 +258,8 @@ def check(args):
         for d in sides: d.wait("READY", 5)
         ck(all(d.run(core, rom) for d in sides), "both games run")
         port = free_port()
-        ck(srv.link("server", "127.0.0.1", port), f"the server's 14 options taken (Network Server, 127.0.0.1:{port})")
-        ck(cli.link("client", "127.0.0.1", port), f"the client's 14 options taken (Network Client, 127.0.0.1:{port})")
+        ck(srv.link("server", "127.0.0.1", port), f"the server's 15 options taken (Network Server, 127.0.0.1:{port})")
+        ck(cli.link("client", "127.0.0.1", port), f"the client's 15 options taken (Network Client, 127.0.0.1:{port})")
 
         # A
         end, vs, vc = time.time() + 30, None, None
@@ -260,16 +283,30 @@ def check(args):
         else:
             ck(False, "B  the screens read", (vs, vc))
 
-        # C
+        # C: the client's menu holds the server's game; this script is the
+        # server's launcher (src/launch_screen.c's PAUSED for=link)
         before_s, _ = srv.look()
         cli.send("PAUSE"); cli.wait("PAUSED", 5)
-        time.sleep(3)
+        t = time.time()
+        held = srv.wait("PAUSED\tfor=link", 3)
+        ck(held is not None and time.time() - t <= 1.0,
+           "C  the client's menu holds the server's game too (PAUSED for=link within a second)",
+           round(time.time() - t, 2))
+        early = srv.wait("LINKBACK", 3)
+        ck(early is None, "C  and it stays held while the client's menu is open (no LINKBACK)")
         cli.send("RESUME")
+        t = time.time()
+        back = srv.wait("LINKBACK", 3)
+        ck(back is not None and time.time() - t <= 1.0,
+           "C  the server's game is let go as the client's goes on (LINKBACK within a second)",
+           round(time.time() - t, 2))
+        srv.send("RESUME")
+        ck(srv.wait("RUNNING", 3) is not None, "C  and it runs again at its launcher's RESUME")
         time.sleep(3)
         after_s, rs = srv.look()
         after_c, rc = cli.look()
         ck(after_s and after_c and after_s["BAD"] == 0 and after_c["BAD"] == 0,
-           "C  the client's menu open 3 s: no byte went bad on either side",
+           "C  the client's menu open 3 s, both held: no byte went bad on either side",
            (after_s, after_c))
         ck(after_s and before_s and (after_s["INT TX"] + after_s["EXT TX"])
            > (before_s["INT TX"] + before_s["EXT TX"]) + 20,
@@ -287,18 +324,27 @@ def check(args):
     if fails:
         print(f"gblink: {len(fails)} failed")
         return 1
-    print("gblink: two Diatoms linked: bytes cross both ways on both clocks, a menu open is no lost link")
+    print("gblink: two Diatoms linked: bytes cross both ways on both clocks, a menu on one pauses both")
     return 0
 
 
-def wire(kind, name, game):
+def wire(kind, name, game, words=None):
+    """src/link.c's link_wire: a fifth field, the words (LINK_FEATURE_PAUSE),
+    on hello and welcome"""
     flat = lambda s: s.replace("\t", " ").replace("\n", " ").replace("\r", " ")
-    return f"ZLINK1\t{kind}\t{flat(name)}\t{flat(game)}".encode()
+    tail = f"\t{flat(words)}" if words is not None else ""
+    return f"ZLINK1\t{kind}\t{flat(name)}\t{flat(game)}{tail}".encode()
 
 
 def wire_read(b):
     f = b.decode(errors="replace").split("\t")
     return (f[1], f[2]) if len(f) >= 3 and f[0] == "ZLINK1" else (None, None)
+
+
+def wire_words(b):
+    """The words of a hello or welcome, a list; none from an older ZyperOS"""
+    f = b.decode(errors="replace").split("\t")
+    return f[4].split() if len(f) >= 5 and f[0] == "ZLINK1" else []
 
 
 def join(args):
@@ -336,7 +382,7 @@ def join(args):
         while not stop:
             now = time.time()
             if not linked and now - sent >= 0.5:
-                s.sendto(wire("hello", name, game), (host, BEAT_PORT)); sent = now
+                s.sendto(wire("hello", name, game, "pause"), (host, BEAT_PORT)); sent = now
                 if now - t0 > 30: print("gblink: the host did not answer in 30 s"); break
             if linked and now - sent >= 0.5:
                 s.sendto(wire("beat", name, game), (host, BEAT_PORT)); sent = now
@@ -349,13 +395,20 @@ def join(args):
                     print(f"gblink: {who} is linked with another"); break
                 if not linked and kind == "welcome":
                     peer, linked, heard = who, True, now
-                    ok = d.link("client", host)
+                    pause = "pause" in wire_words(b)
+                    ok = d.link("client", host, pause=pause)
                     print(f"gblink: {who} welcomes us; Diatom the client of {host}:{GAME_PORT}: "
-                          f"{'options taken' if ok else 'OPTIONS REFUSED'}")
+                          f"{'options taken' if ok else 'OPTIONS REFUSED'}"
+                          f"{'' if pause else '; an older ZyperOS: a menu there pauses nothing here'}")
                 elif linked and kind == "bye":
                     print(f"gblink: {peer} left the link"); break
                 elif linked:
                     heard = now
+            # The launcher's part in the hold: the game held while the
+            # Pixel 2's is paused, and on again when Diatom says LINKBACK
+            for l in d.lines() if linked else []:
+                if l.startswith("PAUSED\tfor=link"): print(f"gblink: {peer} paused its game: this one is held")
+                elif l == "LINKBACK": d.send("RESUME"); print("gblink: it goes on")
             if linked and now - heard > 6:
                 print(f"gblink: link lost (no beat from {peer} for 6 s)"); break
             if d.p.poll() is not None: break

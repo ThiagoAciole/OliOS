@@ -54,6 +54,7 @@ static double            g_new_aspect;
 static uint32_t          g_suppress;
 /* What the poll hook said at the last poll: hidden, and given */
 static diatom_poll_hook  g_poll_hook;
+static diatom_link_hold_fn g_link_hold;
 static uint32_t          g_hook_hide, g_hook_give;
 /* What went down at the polls since the frame loop last asked */
 static uint32_t          g_pressed;
@@ -78,6 +79,8 @@ void diatom_env_suppress(uint32_t mask)
 {
 	g_suppress = mask;
 }
+
+void diatom_env_link_hold(diatom_link_hold_fn fn) { g_link_hold = fn; }
 
 void diatom_env_poll_hook(diatom_poll_hook fn)
 {
@@ -419,6 +422,16 @@ static bool env_cb(unsigned cmd, void *data)
 	if (cmd == RA_GET_CLEAR_ALL_THREAD_WAITS_CB) {
 		if (!data) return false;
 		*(retro_environment_t *)data = clear_thread_waits;
+		return true;
+	}
+	/* ZyperOS's own, from its Gambatte (diatom.h): false where nothing
+	 * holds a game, and the core then waits in its read */
+	if (cmd == DIATOM_ENV_LINK_HOLD) {
+		struct diatom_link_hold *h = data;
+		int r;
+
+		if (!h || !g_link_hold || (r = g_link_hold(h->fd)) < 0) return false;
+		h->result = r;
 		return true;
 	}
 	switch (MASK(cmd)) {

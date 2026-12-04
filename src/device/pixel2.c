@@ -34,7 +34,6 @@
 #include "portmenu.h"
 #include "screenfx_draw.h"
 #include "spawn.h"
-#include "stickcal.h"
 #include "thermal.h"
 #include "wdog.h"
 
@@ -1319,14 +1318,6 @@ static void night_plan(time_t now, bool force)
 #define SCREEN_SATURATION_LIT  "/sys/devices/platform/ff470000.vop/saturation"
 static int screen_saturation_on = 0;   /* the step on the knob now */
 
-/* The sticks' gains in the joypad driver's sysfs (plastron's kernel patch
- * 8-px2-joypad-stick-tuning): the R36S's sticks; the Pixel 2 has none, and
- * its driver makes no files */
-bool plat_stick_tuning_here(void)
-{
-	return stickcal_dir()[0] != '\0';
-}
-
 bool plat_screen_saturation_here(void)
 {
 	return access(SCREEN_SATURATION_FILE, W_OK) == 0;
@@ -1514,10 +1505,6 @@ void plat_settings_init(void)
 	 * nothing of the last one's (screen_saturation_on starts at 0) */
 	screen_saturation_on = SCREEN_COLORS_RANGE + 1;
 	screen_saturation_apply(db_get_int(db_dev(), "screen_saturation", 0));
-	/* The sticks' gains from their calibration, before any game or port
-	 * reads them (src/stickcal.h); nothing where none was kept, or on a
-	 * pad without sticks */
-	stickcal_apply(db_dev(), NULL);
 	usb_volume_create();
 	if (cur_vol >= 0) apply_volume(cur_vol);
 	apply_brightness(cur_bright);

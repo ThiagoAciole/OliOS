@@ -1792,13 +1792,13 @@ EXTRA.setdefault("gamemenu-player2", ("demo", "NES", ["--screen", "games", "--ga
 # The Game Boy's Link Cable (src/link.h, DESIGN.md 11.72): its page over a
 # paused Game Boy game in every state (--link), Host and Join, the host's
 # network starting and waiting, the joiner looking and the hosts found, joining,
-# linked, after a lost link and each failure, and the Wi-Fi coming back; and
-# the in-game menu on its row on Gambatte, linked, waiting, lost and with no
-# adapter in
+# linked, after a lost link and each failure, the Wi-Fi coming back, and this
+# game held while the other one's menu is open; and the in-game menu on its
+# row on Gambatte, linked, waiting, lost and with no adapter in
 for _kind in ("tiles", "starting", "waiting", "looking", "found", "joining", "linked", "lost",
               "failed", "stopping", "failed-network", "failed-join", "failed-busy", "failed-game",
               "failed-code", "cable-tiles", "cable-waiting", "cable-joining", "failed-cable",
-              "cable-tiles-host", "failed-cable-join"):
+              "cable-tiles-host", "failed-cable-join", "held"):
     EXTRA.setdefault("link-" + _kind, ("demo", "GB", ["--screen", "games", "--link", _kind]))
 # ...and the joiner's keyboard asking for the code the host shows
 EXTRA.setdefault("keyboard-link", ("demo", "PS1", ["--keyboard", "0", "48", "--kb-link"]))

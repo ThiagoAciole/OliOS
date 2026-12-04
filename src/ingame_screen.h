@@ -167,5 +167,9 @@ void gm_rows_report(app *a);
 /* The Link Cable's page over a game just started on Gambatte for it (the
  * question on mGBA, link_restart_on_core), then the game goes on */
 void game_link_open(app *a);
+/* The other handheld's menu is open and Diatom holds this game for it
+ * (PAUSED for=link): link_held over the paused frame, then the game goes
+ * on, or X quits it */
+void game_link_held(app *a);
 
 #endif

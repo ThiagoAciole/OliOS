@@ -218,14 +218,14 @@ bool link_same_net(const char *a, const char *b)
 	return link_ip_digits(a, da) && link_ip_digits(b, db) && !memcmp(da, db, 9);
 }
 
-int link_opt_lines(link_role role, const char *addr, char lines[][LINK_LINE_MAX], int max)
+int link_opt_lines(link_role role, const char *addr, bool pause, char lines[][LINK_LINE_MAX], int max)
 {
 	static const char *const MODE[] = { "Not Connected", "Network Server", "Network Client" };
 	char d[12];
 	int n = 0, k;
 
 	if (max < 1) return 0;
-	if (role != LINK_ROLE_OFF && (max < 14 || !link_ip_digits(addr, d))) return 0;
+	if (role != LINK_ROLE_OFF && (max < 15 || !link_ip_digits(addr, d))) return 0;
 	/* The port and the address first and the mode last: the core reads
 	 * them all at once on its next frame (check_variables), so the order
 	 * is only for a person reading the log */
@@ -235,6 +235,10 @@ int link_opt_lines(link_role role, const char *addr, char lines[][LINK_LINE_MAX]
 		for (k = 0; k < 12; k++)
 			snprintf(lines[n++], LINK_LINE_MAX,
 			         "SETOPT\tkey=gambatte_gb_link_network_server_ip_%d\tvalue=%c", k + 1, d[k]);
+		/* HOLD and GO only to a core that knows them: the other one said
+		 * so (LINK_FEATURE_PAUSE), else this one's core sends none */
+		snprintf(lines[n++], LINK_LINE_MAX, "SETOPT\tkey=gambatte_gb_link_pause\tvalue=%s",
+		         pause ? "enabled" : "disabled");
 	}
 	snprintf(lines[n++], LINK_LINE_MAX, "SETOPT\tkey=gambatte_gb_link_mode\tvalue=%s", MODE[role]);
 	return n;
@@ -252,29 +256,35 @@ static void flat(const char *s, char *out, unsigned n)
 		if (out[i] == '\t' || out[i] == '\n' || out[i] == '\r') out[i] = ' ';
 }
 
-unsigned link_wire(link_msg kind, const char *name, const char *game, char *out, unsigned n)
+unsigned link_wire(link_msg kind, const char *name, const char *game, const char *words,
+                   char *out, unsigned n)
 {
-	char fn[LINK_NAME_MAX], fg[LINK_GAME_MAX];
+	char fn[LINK_NAME_MAX], fg[LINK_GAME_MAX], fw[LINK_WORDS_MAX];
 	int len;
 
 	if (kind <= LINK_MSG_NONE || kind > LINK_MSG_BYE) return 0;
 	flat(name, fn, sizeof fn);
 	flat(game, fg, sizeof fg);
-	len = snprintf(out, n, "ZLINK1\t%s\t%s\t%s", KIND[kind], fn, fg);
+	flat(words, fw, sizeof fw);
+	if (words)
+		len = snprintf(out, n, "ZLINK1\t%s\t%s\t%s\t%s", KIND[kind], fn, fg, fw);
+	else
+		len = snprintf(out, n, "ZLINK1\t%s\t%s\t%s", KIND[kind], fn, fg);
 	return len > 0 && (unsigned)len < n ? (unsigned)len : 0;
 }
 
 link_msg link_wire_read(const char *buf, unsigned len, char *name, unsigned namen,
-                        char *game, unsigned gamen)
+                        char *game, unsigned gamen, char *words, unsigned wordsn)
 {
-	char line[256], *f[4], *p;
+	char line[256], *f[5], *p;
 	int nf = 0, k;
 
 	if (!buf || len < 7 || len >= sizeof line) return LINK_MSG_NONE;
 	memcpy(line, buf, len);
 	line[len] = '\0';
 	if (strlen(line) != len) return LINK_MSG_NONE;    /* a NUL inside: not ours */
-	for (p = line; nf < 4; ) {
+	/* The fifth field to its own tab: a later one's sixth is not read */
+	for (p = line; nf < 5; ) {
 		f[nf++] = p;
 		p = strchr(p, '\t');
 		if (!p) break;
@@ -286,7 +296,22 @@ link_msg link_wire_read(const char *buf, unsigned len, char *name, unsigned name
 	if (k > LINK_MSG_BYE) return LINK_MSG_NONE;
 	if (name) snprintf(name, namen, "%s", f[2]);
 	if (game) snprintf(game, gamen, "%s", nf > 3 ? f[3] : "");
+	if (words) snprintf(words, wordsn, "%s", nf > 4 ? f[4] : "");
 	return (link_msg)k;
+}
+
+bool link_word(const char *words, const char *word)
+{
+	size_t n = word ? strlen(word) : 0;
+	const char *p = words;
+
+	if (!p || !n) return false;
+	while (*p) {
+		while (*p == ' ') p++;
+		if (!strncmp(p, word, n) && (p[n] == ' ' || p[n] == '\0')) return true;
+		while (*p && *p != ' ') p++;
+	}
+	return false;
 }
 
 /* ---- on and off ----------------------------------------------------------- */
@@ -308,6 +333,7 @@ static struct {
 	bool joined;     /* a network was joined: join_end is owed */
 	bool looked;     /* the radio scanned for hosts: join_end is owed too */
 	bool opts;       /* the core's link was turned on: off is owed */
+	bool pause;      /* the other one's hello or welcome said "pause" */
 	bool over;       /* the game is over (link_game_over) */
 	bool cable_host; /* the gadget was bound: cable_host_down is owed */
 	bool cable_join; /* the port was asked to be the host: cable_join_end is owed */
@@ -369,7 +395,7 @@ static void fail(link_failure why, const char *what)
 static bool core_link(link_role role)
 {
 	char lines[16][LINK_LINE_MAX];
-	int n = link_opt_lines(role, g.host_addr, lines, 16), i;
+	int n = link_opt_lines(role, g.host_addr, g.pause, lines, 16), i;
 
 	if (!n) return false;
 	for (i = 0; i < n; i++)
@@ -385,20 +411,27 @@ static bool core_link(link_role role)
 static void say(link_msg kind, const char *addr, int port)
 {
 	char buf[192];
-	unsigned len = link_wire(kind, g.self, g.game, buf, sizeof buf);
+	/* What this one knows, in the two that start a link */
+	bool words = kind == LINK_MSG_HELLO || kind == LINK_MSG_WELCOME;
+	unsigned len = link_wire(kind, g.self, g.game, words ? LINK_FEATURE_PAUSE : NULL, buf, sizeof buf);
 
 	if (len && g.sock >= 0) g_ops->udp_send(g.sock, addr, port, buf, len);
 }
 
-/* The other one went: the core's link off at once (it would wait ten
- * seconds for an answer at every transfer), said once, and the rest for
- * link_stop */
+/* The other one went: the core's link off, and its socket cut so a core
+ * waiting in its read on the other one is let go now (it has no wait of
+ * its own: it would stand still until the next frame that never comes),
+ * said once, and the rest for link_stop */
 static void lost(link_news why)
 {
 	fprintf(stderr, "link: %s %s\n", g.peer, why == LINK_NEWS_LEFT ? "left" : "lost");
 	if (g.opts && !g.over) {
+		int cut;
+
 		core_link(LINK_ROLE_OFF);
 		g.opts = false;
+		cut = g_ops->cut ? g_ops->cut(g.role == LINK_ROLE_SERVER, g.peer_addr) : -1;
+		if (cut >= 0) fprintf(stderr, "link: the game's link cut (%d connection%s)\n", cut, cut == 1 ? "" : "s");
 	}
 	if (g.sock >= 0) {
 		g_ops->udp_close(g.sock);
@@ -568,10 +601,20 @@ static void take_hosts(void)
 	g.scanned = true;
 }
 
+/* What the other one's hello or welcome says its link knows: a menu on one
+ * pauses both only when both cores say HOLD and GO */
+static void take_words(const char *words)
+{
+	g.pause = link_word(words, LINK_FEATURE_PAUSE);
+	if (!g.pause)
+		fprintf(stderr, "link: %s says no \"%s\" (an older ZyperOS): a menu on one does not pause the other, "
+		        "and its core is sent no HOLD\n", g.peer, LINK_FEATURE_PAUSE);
+}
+
 /* Every datagram waiting, at most a handful a tick */
 static void hear(unsigned t)
 {
-	char buf[256], from[LINK_ADDR_MAX], name[LINK_NAME_MAX], game[LINK_GAME_MAX];
+	char buf[256], from[LINK_ADDR_MAX], name[LINK_NAME_MAX], game[LINK_GAME_MAX], words[LINK_WORDS_MAX];
 	int k, len;
 
 	for (k = 0; k < 16 && g.sock >= 0; k++) {
@@ -579,12 +622,13 @@ static void hear(unsigned t)
 
 		len = g_ops->udp_recv(g.sock, buf, sizeof buf, from, sizeof from);
 		if (len <= 0) break;
-		m = link_wire_read(buf, (unsigned)len, name, sizeof name, game, sizeof game);
+		m = link_wire_read(buf, (unsigned)len, name, sizeof name, game, sizeof game, words, sizeof words);
 		if (m == LINK_MSG_NONE) continue;
 		if (g.st == LINK_HOST_WAITING && m == LINK_MSG_HELLO) {
 			snprintf(g.peer, sizeof g.peer, "%s", name);
 			snprintf(g.peer_addr, sizeof g.peer_addr, "%s", from);
 			fprintf(stderr, "link: %s says hello from %s, playing %s\n", name, from, game);
+			take_words(words);
 			if (!core_link(LINK_ROLE_SERVER)) {
 				fail(LINK_FAIL_GAME, "the game did not take the link");
 				return;
@@ -616,6 +660,7 @@ static void hear(unsigned t)
 			snprintf(g.peer, sizeof g.peer, "%s", name);
 			snprintf(g.peer_addr, sizeof g.peer_addr, "%s", from);
 			fprintf(stderr, "link: %s welcomes us, playing %s\n", name, game);
+			take_words(words);
 			if (!core_link(LINK_ROLE_CLIENT)) {
 				fail(LINK_FAIL_GAME, "the game did not take the link");
 				return;
@@ -735,6 +780,14 @@ void link_tick(unsigned now_ms)
 			lost(LINK_NEWS_LOST);
 			break;
 		}
+		/* The cable out is the link lost now, not six seconds of no beat
+		 * later: each end reads it at once, and a core waiting on the
+		 * other in its read is let go with it */
+		if ((g.cable_host || g.cable_join) && g_ops->cable_out && g_ops->cable_out(g.cable_host)) {
+			fprintf(stderr, "link: the cable is out\n");
+			lost(LINK_NEWS_LOST);
+			break;
+		}
 		hear(t);
 		if (g.st != LINK_LINKED) break;
 		if (t - g.sent_at >= LINK_BEAT_MS) {
@@ -773,7 +826,7 @@ void link_stop(void)
 	g.why = LINK_FAIL_NONE;
 	g.role = LINK_ROLE_OFF;
 	g.sock = -1;
-	g.hot = g.joined = g.looked = g.opts = g.over = g.scanning = g.scanned = false;
+	g.hot = g.joined = g.looked = g.opts = g.over = g.scanning = g.scanned = g.pause = false;
 	g.cable_host = g.cable_join = false;
 	g.host_addr = LINK_HOST_ADDR;
 	g.nhosts = 0;
@@ -786,6 +839,7 @@ link_failure link_failure_now(void) { return g.st == LINK_FAILED ? g.why : LINK_
 link_role    link_role_now(void)    { return g.role; }
 const char  *link_self_name(void)   { return g.self; }
 const char  *link_peer_name(void)   { return g.peer; }
+bool         link_pauses_both(void) { return g.st == LINK_LINKED && g.pause; }
 int          link_host_count(void)  { return g.nhosts; }
 const char  *link_host_name(int i)  { return i >= 0 && i < g.nhosts ? g.hosts[i] : ""; }
 bool         link_scanned(void)     { return g.scanned; }

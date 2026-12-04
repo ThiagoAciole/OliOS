@@ -23,6 +23,8 @@ typedef enum {
 	 * Join on the end that is fed, the failure on the end that gives */
 	LINK_SHOT_CABLE_TILES, LINK_SHOT_CABLE_WAITING, LINK_SHOT_CABLE_JOINING, LINK_SHOT_FAILED_CABLE,
 	LINK_SHOT_CABLE_TILES_HOST, LINK_SHOT_FAILED_CABLE_JOIN,
+	/* the panel over this game while the other one's menu is open */
+	LINK_SHOT_HELD,
 	LINK_SHOT_KINDS
 } link_shot;
 
@@ -39,6 +41,15 @@ typedef enum { LINK_PAGE_BACK, LINK_PAGE_LINKED, LINK_PAGE_QUIT } link_page_end;
 
 /* The page, from the in-game menu's Link Cable row over the paused game `bg` */
 link_page_end link_page(app *a, SDL_Texture *bg);
+
+/* A menu on one pauses both games (DESIGN.md 11.72): the other handheld's
+ * game paused while this one's waited on the link, and Diatom holds this
+ * one (PAUSED for=link). This says so over the paused game `bg` until
+ * Diatom says LINKBACK (the other one's goes on, or the link ended), and
+ * the caller resumes the game; X is Quit, as on the page; POWER stops the
+ * game. */
+typedef enum { LINK_HELD_ON, LINK_HELD_QUIT, LINK_HELD_STOPPED } link_held_end;
+link_held_end link_held(app *a, SDL_Texture *bg);
 
 /* What the row says: the state, and whether the link can start: a Wi-Fi
  * adapter in, or another device on the USB-C cable (the row is quiet with

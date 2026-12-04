@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The sticks' calibration (src/stickcal.h), against a folder standing for
- * the joypad driver's (plastron's 8-px2-joypad-stick-tuning):
+/* The sticks' calibration (src/stickcal.h) on the R36S's stick reader
+ * (src/device/rocknix_sticks.c), against a folder standing for the joypad
+ * driver's (plastron's 8-px2-joypad-stick-tuning):
  *
  *   - the gain: a reach measured at gain 100 meets full scale at 98% of
  *     it, so Tarik's R36S-V21's X to the left, 652 at gain 100 (1304 at
@@ -21,11 +22,21 @@
  *     stick held pushed never rests; the left stick spun round its edge
  *     done once every way counts and the outline has held still 1 s, then
  *     the right; its reaches each axis's furthest each way at gain 100; a
- *     reach further starts the hold again; a spin under 60% never ends.
+ *     reach further starts the hold again; a spin under 60% never ends;
+ *   - a reader whose sticks take no gains now (no folder): nothing written,
+ *     read or measured, and Reset only deletes what is kept; a reader that
+ *     learns a direction as it goes (its gain negative) measured on the
+ *     scale that gain comes to.
+ *
+ * Each case before the stick readers had a file each (T-68's) runs as it
+ * did, through the shared calibration and the R36S's reader. The shared
+ * files naming no handheld and no reader: tools/stickcal-modular-check.py,
+ * which make check-stickcal runs too.
  *
  *   make check-stickcal
  */
 #include "../src/stickcal.h"
+#include "../src/device/rocknix_sticks.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -40,6 +51,38 @@ static int fails;
 	fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); fails++; } } while (0)
 
 static char dir[64];
+
+/* The shared calibration (src/stickcal.c) on the R36S's reader, its folder
+ * `at` */
+static int apply_at(db *d, const char *at)
+{
+	rocknix_sticks_at(at);
+	return stickcal_apply(d);
+}
+
+static int measure_at(const char *at)
+{
+	rocknix_sticks_at(at);
+	return stickcal_measure();
+}
+
+static bool read_at(const char *at, int g[STICKCAL_DIRS])
+{
+	rocknix_sticks_at(at);
+	return stickcal_read(g);
+}
+
+static int write_at(const char *at, const int g[STICKCAL_DIRS])
+{
+	rocknix_sticks_at(at);
+	return stickcal_write(g);
+}
+
+static int reset_at(db *d, const char *at)
+{
+	rocknix_sticks_at(at);
+	return stickcal_reset(d);
+}
 
 /* The file of direction i: its text, "" when absent */
 static const char *file(int i)
@@ -242,14 +285,14 @@ int main(void)
 
 	/* Nothing kept: nothing written */
 	files_fresh();
-	n = stickcal_apply(d, dir);
+	n = apply_at(d, dir);
 	CHECK(n == 0, "nothing kept, %d written", n);
 	for (i = 0; i < STICKCAL_DIRS; i++) CHECK(!*file(i), "nothing kept, %s says \"%s\"", stickcal_name(i), file(i));
 
 	/* Two kept, one with no gain: the one written alone */
 	db_set_int(d, "stick.x.neg", 652);
 	db_set_int(d, "stick.rx.pos", 20);
-	n = stickcal_apply(d, dir);
+	n = apply_at(d, dir);
 	CHECK(n == 1, "one of two kept written: %d", n);
 	CHECK(!strcmp(file(0), "282\n"), "abs_x_neg: \"%s\", not 282", file(0));
 	CHECK(!*file(5), "a reach of 20 written: \"%s\"", file(5));
@@ -262,7 +305,7 @@ int main(void)
 
 		files_fresh();
 		for (i = 0; i < STICKCAL_DIRS; i++) db_set_int(d, stickcal_key(i), reach[i]);
-		n = stickcal_apply(d, dir);
+		n = apply_at(d, dir);
 		CHECK(n == STICKCAL_DIRS, "eight kept, %d written", n);
 		for (i = 0; i < STICKCAL_DIRS; i++) {
 			char want[16];
@@ -277,13 +320,13 @@ int main(void)
 		char none[96];
 
 		snprintf(none, sizeof none, "%s/none", dir);
-		CHECK(stickcal_apply(d, none) == 0, "files that are not there written");
-		CHECK(stickcal_measure(none) == 0, "measure into files that are not there");
+		CHECK(apply_at(d, none) == 0, "files that are not there written");
+		CHECK(measure_at(none) == 0, "measure into files that are not there");
 	}
 
 	/* The measure: all eight at 100 */
 	files_fresh();
-	n = stickcal_measure(dir);
+	n = measure_at(dir);
 	CHECK(n == STICKCAL_DIRS, "the measure wrote %d", n);
 	for (i = 0; i < STICKCAL_DIRS; i++) CHECK(!strcmp(file(i), "100\n"), "measure: %s \"%s\"", stickcal_name(i), file(i));
 
@@ -292,11 +335,11 @@ int main(void)
 		static const int was[STICKCAL_DIRS] = { 282, 102, 204, 255, 102, 293, 220, 228 };
 		int g[STICKCAL_DIRS];
 
-		CHECK(stickcal_write(dir, was) == STICKCAL_DIRS, "eight not written");
-		CHECK(stickcal_read(dir, g), "eight not read back");
+		CHECK(write_at(dir, was) == STICKCAL_DIRS, "eight not written");
+		CHECK(read_at(dir, g), "eight not read back");
 		for (i = 0; i < STICKCAL_DIRS; i++) CHECK(g[i] == was[i], "%s read %d, not %d", stickcal_name(i), g[i], was[i]);
 		files_fresh();
-		CHECK(!stickcal_read(dir, g), "empty files read as gains");
+		CHECK(!read_at(dir, g), "empty files read as gains");
 	}
 
 	/* The device tree's gains, by reported direction: x inverted (as the
@@ -307,7 +350,7 @@ int main(void)
 		int g[STICKCAL_DIRS];
 		static const int want[STICKCAL_DIRS] = { 200, 150, 180, 180, 190, 210, 220, 170 };
 
-		CHECK(!stickcal_tree(dir, g), "a tree read with no of_node");
+		CHECK(!rocknix_sticks_tree(dir, g), "a tree read with no of_node");
 		snprintf(node, sizeof node, "%s/of_node", dir);
 		mkdir(node, 0755);
 		prop("abs_x-p-tuning", 200);
@@ -318,7 +361,7 @@ int main(void)
 		prop("abs_ry-p-tuning", 220);
 		prop("abs_ry-n-tuning", 170);
 		prop("invert-absry", ~0u);
-		CHECK(stickcal_tree(dir, g), "the tree not read");
+		CHECK(rocknix_sticks_tree(dir, g), "the tree not read");
 		for (i = 0; i < STICKCAL_DIRS; i++)
 			CHECK(g[i] == want[i], "the tree's %s: %d, not %d", stickcal_name(i), g[i], want[i]);
 
@@ -326,7 +369,7 @@ int main(void)
 		for (i = 0; i < STICKCAL_DIRS; i++) db_set_int(d, stickcal_key(i), 700);
 		CHECK(stickcal_kept(d), "eight kept and none seen");
 		files_fresh();
-		n = stickcal_reset(d, dir);
+		n = reset_at(d, dir);
 		CHECK(n == STICKCAL_DIRS, "reset wrote %d", n);
 		CHECK(!stickcal_kept(d), "kept after the reset");
 		for (i = 0; i < STICKCAL_DIRS; i++) {
@@ -343,6 +386,36 @@ int main(void)
 			CHECK(db_get_int(d, "stick.rx.neg", 0) == 652 && db_get_int(d, "stick.ry.pos", 0) == 707 &&
 			      !db_has(d, "stick.x.neg"), "the right stick's four not kept as stick.rx/ry");
 		}
+	}
+
+	/* A reader whose sticks take no gains now: no folder found */
+	{
+		int g[STICKCAL_DIRS];
+		static const int some[STICKCAL_DIRS] = { 282, 102, 204, 255, 102, 293, 220, 228 };
+
+		files_fresh();
+		for (i = 0; i < STICKCAL_DIRS; i++) db_set_int(d, stickcal_key(i), 700);
+		rocknix_sticks_at("");
+		CHECK(!stickcal_here(), "no folder, and the sticks said calibrated here");
+		CHECK(apply_at(d, "") == 0 && measure_at("") == 0 && write_at("", some) == 0 && !read_at("", g),
+		      "no folder, and something given or read");
+		for (i = 0; i < STICKCAL_DIRS; i++) CHECK(!g[i], "no folder, %s read %d", stickcal_name(i), g[i]);
+		CHECK(reset_at(d, "") == 0 && !stickcal_kept(d), "no folder, Reset left what is kept");
+		for (i = 0; i < STICKCAL_DIRS; i++) CHECK(!*file(i), "no folder, %s written: \"%s\"", stickcal_name(i), file(i));
+		rocknix_sticks_at(dir);
+		CHECK(stickcal_here(), "the folder there, and the sticks not said calibrated here");
+		rocknix_sticks_at(NULL);
+	}
+
+	/* A reader that learns a direction as it goes says minus the gain its
+	 * reach so far comes to: the measure's scale is that gain's size */
+	{
+		stickcal_run r;
+		const int learning[STICKCAL_DIRS] = { -270, -270, -300, -300, 150, 150, -270, 0 };
+
+		stickcal_begin(&r, learning, 0);
+		CHECK(r.scale[0] == 270 && r.scale[2] == 300 && r.scale[4] == 150 && r.scale[7] == STICKCAL_SCALE_DEFAULT,
+		      "the scale of a learning reader: %d %d %d %d", r.scale[0], r.scale[2], r.scale[4], r.scale[7]);
 	}
 
 	measure_checks();

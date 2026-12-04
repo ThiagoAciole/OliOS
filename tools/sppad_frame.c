@@ -5,6 +5,8 @@
 #include <stdbool.h>
 #include "sppad.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 void sp_reader_init(sp_reader *r)
@@ -111,32 +113,115 @@ void sp_axis_init(sp_axis *a)
 	memset(a, 0, sizeof *a);
 }
 
+/* A reading while the centre is learned: true once it is */
+static bool learn_centre(sp_axis *a, int raw)
+{
+	const int lo = raw < a->rest_lo ? raw : a->rest_lo, hi = raw > a->rest_hi ? raw : a->rest_hi;
+
+	if (a->reads && hi - lo > SP_STILL_SPREAD) {
+		/* Moved: the count starts again from this reading */
+		a->moves++;
+		a->reads = 0;
+	}
+	if (!a->reads) {
+		a->sum = 0;
+		a->rest_lo = a->rest_hi = raw;
+	} else {
+		a->rest_lo = lo;
+		a->rest_hi = hi;
+	}
+	a->sum += raw;
+	if (++a->reads < SP_CENTRE_READS) return false;
+	a->centre = a->sum / a->reads;
+	a->still = a->rest_hi - a->rest_lo;
+	a->lo = a->centre - SP_FIRST_REACH(a->centre);
+	a->hi = a->centre + SP_FIRST_REACH(a->centre);
+	a->learned = true;
+	return true;
+}
+
 int sp_axis_value(sp_axis *a, int raw)
 {
-	int d, span, dead, v;
+	int r, g, v;
+	long full;
+	const long dead = (long)SP_AXIS_MAX * SP_DEAD_PCT / 100;
 
-	if (!a->learned) {
-		a->sum += raw;
-		if (++a->reads < SP_CENTRE_READS) return 0;
-		a->centre = a->sum / a->reads;
-		a->lo = a->centre - SP_FIRST_REACH(a->centre);
-		a->hi = a->centre + SP_FIRST_REACH(a->centre);
-		a->learned = true;
-	}
+	if (!a->learned && !learn_centre(a, raw)) return 0;
 	if (raw < a->lo) a->lo = raw;
 	if (raw > a->hi) a->hi = raw;
-	d = raw - a->centre;
-	span = d < 0 ? a->centre - a->lo : a->hi - a->centre;
+	/* As reported: the controller's axes run the other way */
+	r = a->centre - raw;
+	if (a->measure) return r > SP_AXIS_MAX ? SP_AXIS_MAX : r < -SP_AXIS_MAX ? -SP_AXIS_MAX : r;
+	if ((g = a->gain[r < 0 ? 0 : 1]) > 0) {
+		full = (long)(r < 0 ? -r : r) * g / 100;
+	} else {
+		/* Learned as it goes: the furthest seen that way is the end */
+		const int span = r < 0 ? a->hi - a->centre : a->centre - a->lo;
+
+		if (span < 1) return 0;
+		full = (long)(r < 0 ? -r : r) * SP_AXIS_MAX / span;
+	}
+	/* The dead zone taken off the start, the rest stretched to the end */
+	if (full <= dead) return 0;
+	full = (full - dead) * SP_AXIS_MAX / (SP_AXIS_MAX - dead);
+	v = full > SP_AXIS_MAX ? SP_AXIS_MAX : (int)full;
+	return r < 0 ? -v : v;
+}
+
+int sp_axis_gain(const sp_axis *a, int way)
+{
+	int span;
+
+	if (!a->learned) return 0;
+	if (a->gain[way ? 1 : 0] > 0) return a->gain[way ? 1 : 0];
+	span = way ? a->centre - a->lo : a->hi - a->centre;
 	if (span < 1) return 0;
-	if (d < 0) d = -d;
-	/* Thousandths of the way to the end, the dead zone taken off the start */
-	dead = SP_DEAD_PCT * 10;
-	v = (int)((long)d * 1000 / span);
-	if (v <= dead) return 0;
-	v = (int)((long)(v - dead) * SP_AXIS_MAX / (1000 - dead));
-	if (v > SP_AXIS_MAX) v = SP_AXIS_MAX;
-	/* The controller's axes run the other way */
-	return raw < a->centre ? v : -v;
+	return -(int)(((long)SP_AXIS_MAX * 100 + span / 2) / span);
+}
+
+bool sp_command(sp_axis *const axes[SP_AXES], const char *cmd, char *reply, size_t cap)
+{
+	size_t k = 0;
+	int i;
+	bool known = true;
+
+	if (!strncmp(cmd, "gains ", 6)) {
+		long g[SP_WAYS];
+		const char *p = cmd + 6;
+
+		for (i = 0; i < SP_WAYS; i++) {
+			char *end;
+
+			g[i] = strtol(p, &end, 10);
+			if (end == p) break;
+			p = end;
+		}
+		while (*p == ' ' || *p == '\n') p++;
+		if (i < SP_WAYS || *p) {
+			known = false;
+		} else {
+			for (i = 0; i < SP_WAYS; i++) {
+				int *way = &axes[i / 2]->gain[i % 2];
+
+				if (g[i] >= 1 && g[i] <= SP_GAIN_MAX) *way = (int)g[i];
+				else if (g[i] < 0) *way = 0;
+			}
+			for (i = 0; i < SP_AXES; i++) axes[i]->measure = false;
+		}
+	} else if (!strcmp(cmd, "measure") || !strcmp(cmd, "measure\n")) {
+		for (i = 0; i < SP_AXES; i++) axes[i]->measure = true;
+	} else if (strcmp(cmd, "state") && strcmp(cmd, "state\n")) {
+		known = false;
+	}
+	if (!known) {
+		snprintf(reply, cap, "?");
+		return false;
+	}
+	k = (size_t)snprintf(reply, cap, "gains");
+	for (i = 0; i < SP_WAYS && k < cap; i++)
+		k += (size_t)snprintf(reply + k, cap - k, " %d", sp_axis_gain(axes[i / 2], i % 2));
+	if (axes[0]->measure && k < cap) snprintf(reply + k, cap - k, " measure");
+	return true;
 }
 
 bool sp_silent(unsigned long last_frame_ms, unsigned long now_ms, unsigned long quiet_ms)

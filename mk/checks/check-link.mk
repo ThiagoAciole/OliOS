@@ -9,8 +9,12 @@ CHECKS += check-link
 #| the host's code four digits from the kernel's random (the real maker's 20000 draws even), new
 #| each time it hosts under the same name, the WPA2 password made from it alone, a typed code read
 #| as four digits or refused, and a wrong one joining nothing; an address as Gambatte's twelve
-#| digits, and nothing that is not one; the fourteen SETOPT lines for the server and the client and
-#| the one for off; the datagrams read back, tabs flattened, anything else none; the host's network
+#| digits, and nothing that is not one; the fifteen SETOPT lines for the server and the client (the
+#| pause enabled only when the other one's hello or welcome says "pause") and the one for off; the
+#| datagrams read back, tabs flattened, a fifth field of words that an older four-field reader
+#| ignores, anything else none; an older peer (no words) linked with the pause disabled, one notice
+#| in the log; the core's connection cut once on every lost link, after its link is off; the
+#| cable out at either end the link lost at the next tick, never asked over Wi-Fi; the host's network
 #| before its socket, nothing to Diatom before a hello, the server's options, the welcome and one
 #| notice on it, a beat every half second, a stranger told busy, six seconds with no beat a lost
 #| link (said once, the core's link off); the joiner's scan again while it is looked at, its join

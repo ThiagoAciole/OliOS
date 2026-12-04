@@ -132,11 +132,12 @@ typedef struct device_profile {
 	 * MENU > Sound > Rumble and the in-game Controls tab's row are here
 	 * alone, and the step's buzz (plat_rumble_buzz) */
 	bool rumble;
-	/* Its joypad's driver takes a gain for each stick direction (plastron's
-	 * kernel patch 8-px2-joypad-stick-tuning), so the sticks can be
-	 * calibrated (src/stickcal.h): the R36S's. On a handheld the driver's
-	 * files say it (plat_stick_tuning_here); the host, with no driver,
-	 * reads this, so its shots and desk mode show what the handheld does */
+	/* What reads its sticks takes a gain for each direction, so the sticks
+	 * can be calibrated (src/stickcal.h): the R36S's joypad driver, the
+	 * Smart Pro's sppad. On a handheld its sticks file says it
+	 * (plat_stick_gains, src/device/build.h's `sticks`); the host, with no
+	 * reader, reads this, so its shots and desk mode show what the handheld
+	 * does */
 	bool stick_gains;
 	bool player2;            /* NES Player 2 was built and tried on it */
 	bool link_wifi;          /* the Link Cable over Wi-Fi, the same */

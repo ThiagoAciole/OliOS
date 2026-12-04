@@ -2,7 +2,10 @@
 /* The Smart Pro's controls on a computer (tools/sppad.h): frames found in a
  * stream however the reads cut it and whatever junk comes before them, every
  * press reported, even one that lasts a frame, the buttons as the keys the
- * launcher and Diatom read, and a stick's axis with its centre learned.
+ * launcher and Diatom read, a stick's axis with its centre learned at rest
+ * only, and the stick calibration's commands: each way's own gain, the
+ * readings as they are while it measures, the reach learned as it goes
+ * again.
  *
  *   make check-sppad
  */
@@ -254,7 +257,139 @@ static void axes(void)
 	/* A half that reads 0 at rest (a broken stick): no division by nothing */
 	sp_axis_init(&a);
 	for (i = 0; i < SP_CENTRE_READS; i++) sp_axis_value(&a, 0);
+	CHECK(sp_axis_gain(&a, 0) == 0 && sp_axis_gain(&a, 1) == 0, "a centre of 0: a gain worked out to");
 	CHECK(sp_axis_value(&a, 0) == 0 && sp_axis_value(&a, 5) <= 0, "a centre of 0: 0 at rest, and no crash");
+}
+
+/* The centre from readings at rest only (SP_STILL_SPREAD, TrimUI's own line
+ * between a stick at rest and one moved) */
+static void rest(void)
+{
+	sp_axis a;
+	int i;
+
+	printf("sppad-check: a stick's centre, at rest only\n");
+	/* Moving as the handheld starts (a thumb on it): 100 raw a reading, so
+	 * no 8 in a row stay within 200; no centre, every reading 0 */
+	sp_axis_init(&a);
+	for (i = 0; i < 40; i++) CHECK(sp_axis_value(&a, 1300 + i * 100) == 0, "moving: %d read as a push", i);
+	CHECK(!a.learned, "a moving stick's readings taken for its centre");
+	CHECK(a.moves >= 40 / 3, "the count started again only %d times", a.moves);
+	/* Let go: at rest from here, its readings within a few of 2040 */
+	for (i = 0; i < SP_CENTRE_READS; i++) sp_axis_value(&a, 2036 + i % 3 * 4);
+	CHECK(a.learned && a.centre >= 2036 && a.centre <= 2044 && a.still == 8,
+	      "let go, the centre is where it rests (%d, within %d)", a.centre, a.still);
+
+	/* A spread of SP_STILL_SPREAD is still at rest; one more is moved */
+	sp_axis_init(&a);
+	for (i = 0; i < SP_CENTRE_READS; i++) sp_axis_value(&a, i % 2 ? 2000 + SP_STILL_SPREAD : 2000);
+	CHECK(a.learned && a.moves == 0 && a.still == SP_STILL_SPREAD, "a spread of %d not taken as rest",
+	      SP_STILL_SPREAD);
+	sp_axis_init(&a);
+	for (i = 0; i < SP_CENTRE_READS; i++) sp_axis_value(&a, i % 2 ? 2001 + SP_STILL_SPREAD : 2000);
+	CHECK(!a.learned && a.moves == SP_CENTRE_READS - 1, "a spread of %d taken as rest (%d moves)",
+	      SP_STILL_SPREAD + 1, a.moves);
+
+	/* Pushed once in the middle of the count: the count starts again from
+	 * the push, then again from the let go, so the centre is the rest's */
+	sp_axis_init(&a);
+	for (i = 0; i < 5; i++) sp_axis_value(&a, 2000);
+	sp_axis_value(&a, 1000);
+	for (i = 0; i < SP_CENTRE_READS - 1; i++) sp_axis_value(&a, 2000);
+	CHECK(!a.learned, "a push in the count kept in it");
+	sp_axis_value(&a, 2000);
+	CHECK(a.learned && a.centre == 2000 && a.moves == 2, "after a push, the centre %d (%d moves), not 2000",
+	      a.centre, a.moves);
+}
+
+/* A stick the calibration measured: at rest 2000, 700 raw down (reported +,
+ * the controller's axes run the other way) and 500 up (reported -), as a
+ * stick with one short side would be */
+static void rested(sp_axis *a)
+{
+	int i;
+
+	sp_axis_init(a);
+	for (i = 0; i < SP_CENTRE_READS; i++) sp_axis_value(a, 2000);
+}
+
+/* The gain src/stickcal.c keeps for a reach (stickcal_gain): full scale at
+ * 98% of it */
+static int kept_gain(int reach)
+{
+	return (100 * SP_AXIS_MAX * 100 + reach * 98 / 2) / (reach * 98);
+}
+
+static void gains(void)
+{
+	sp_axis a, b, c, d;
+	sp_axis *const four[SP_AXES] = { &a, &b, &c, &d };
+	char reply[SP_REPLY], cmd[128];
+	int v, i, g_pos = kept_gain(700), g_neg = kept_gain(500);
+
+	printf("sppad-check: the calibration's gains and its measure\n");
+	rested(&a);
+	a.gain[1] = g_pos;
+	a.gain[0] = g_neg;
+	/* Each way to its own end: 99% of each way measured is the end, 90% is
+	 * short of it, and the long way's gain is not the short one's */
+	CHECK(sp_axis_value(&a, 2000 - 693) == SP_AXIS_MAX, "99%% of the long way (down, +) not the end");
+	CHECK(sp_axis_value(&a, 2000 + 495) == -SP_AXIS_MAX, "99%% of the short way (up, -) not the end");
+	v = sp_axis_value(&a, 2000 - 630);
+	CHECK(v > SP_AXIS_MAX * 85 / 100 && v < SP_AXIS_MAX, "90%% of the long way: %d, not under the end", v);
+	v = sp_axis_value(&a, 2000 + 450);
+	CHECK(v < -SP_AXIS_MAX * 85 / 100 && v > -SP_AXIS_MAX, "90%% of the short way: %d, not under the end", v);
+	CHECK(sp_axis_value(&a, 2000 - 60) == 0 && sp_axis_value(&a, 2000 + 40) == 0,
+	      "the dead zone at 10%% of each way with gains");
+	/* Learning goes on under the gains: put back to learning, the furthest
+	 * seen meanwhile is the end */
+	a.gain[0] = a.gain[1] = 0;
+	CHECK(sp_axis_value(&a, 2000 - 693) == SP_AXIS_MAX && a.lo == 2000 - 693,
+	      "learning again, the furthest seen under the gains not kept (%d)", a.lo);
+
+	/* The measure: the distance from the centre as it is, turned, no dead
+	 * zone, up to full scale */
+	rested(&a);
+	a.measure = true;
+	CHECK(sp_axis_value(&a, 2000) == 0 && sp_axis_value(&a, 2000 - 5) == 5 && sp_axis_value(&a, 2000 + 5) == -5,
+	      "measuring, 5 either side read as other than 5");
+	CHECK(sp_axis_value(&a, 2000 - 700) == 700 && sp_axis_value(&a, 2000 + 500) == -500,
+	      "measuring, the ends read as other than their distance");
+	CHECK(sp_axis_value(&a, 4095) == -SP_AXIS_MAX && sp_axis_value(&a, 0) == SP_AXIS_MAX,
+	      "measuring, a reading past full scale not held at it");
+
+	/* The commands, on the four axes in the calibration's order */
+	for (i = 0; i < SP_AXES; i++) rested(four[i]);
+	CHECK(sp_command(four, "state", reply, sizeof reply), "state not known");
+	{
+		/* Learning, each way says the gain its first reach works out to,
+		 * negative: 1800 over 666 is 270% */
+		int want = -(SP_AXIS_MAX * 100 + SP_FIRST_REACH(2000) / 2) / SP_FIRST_REACH(2000);
+
+		snprintf(cmd, sizeof cmd, "gains %d %d %d %d %d %d %d %d", want, want, want, want, want, want, want, want);
+		CHECK(!strcmp(reply, cmd), "learning, state says \"%s\", not \"%s\"", reply, cmd);
+	}
+	CHECK(sp_command(four, "measure", reply, sizeof reply) && strstr(reply, " measure") && a.measure && d.measure,
+	      "measure not on every axis: \"%s\"", reply);
+	snprintf(cmd, sizeof cmd, "gains %d %d 150 160 170 180 190 200", g_neg, g_pos);
+	CHECK(sp_command(four, cmd, reply, sizeof reply), "gains not known");
+	CHECK(!a.measure && !d.measure && !strstr(reply, "measure"), "gains left the measure on: \"%s\"", reply);
+	CHECK(!strcmp(reply, cmd), "gains given, state says \"%s\", not \"%s\"", reply, cmd);
+	CHECK(a.gain[0] == g_neg && a.gain[1] == g_pos && b.gain[0] == 150 && c.gain[1] == 180 && d.gain[1] == 200,
+	      "the gains not on their ways: x %d/%d, y %d, rx %d, ry %d", a.gain[0], a.gain[1], b.gain[0], c.gain[1],
+	      d.gain[1]);
+	/* 0 and past 1000 leave a way as it is; below 0 learns it again */
+	CHECK(sp_command(four, "gains 0 1001 -1 -270 0 0 0 0", reply, sizeof reply), "gains not known");
+	CHECK(a.gain[0] == g_neg && a.gain[1] == g_pos && b.gain[0] == 0 && b.gain[1] == 0 && c.gain[0] == 170,
+	      "0, 1001 and -1 not as they say: x %d/%d, y %d/%d, rx %d", a.gain[0], a.gain[1], b.gain[0], b.gain[1],
+	      c.gain[0]);
+	/* A command not known, or gains not eight: "?", nothing changed */
+	CHECK(!sp_command(four, "gains 1 2 3", reply, sizeof reply) && !strcmp(reply, "?") && a.gain[0] == g_neg,
+	      "three gains taken");
+	CHECK(!sp_command(four, "gains 1 2 3 4 5 6 7 8 9", reply, sizeof reply) && a.gain[0] == g_neg,
+	      "nine gains taken");
+	CHECK(!sp_command(four, "reset", reply, sizeof reply) && !strcmp(reply, "?"), "an unknown command answered");
+	CHECK(sp_command(four, "state\n", reply, sizeof reply), "a command's line end not taken");
 }
 
 static void silent(void)
@@ -271,6 +406,8 @@ int main(void)
 	stream();
 	buttons();
 	axes();
+	rest();
+	gains();
 	silent();
 	printf("sppad-check: %d checks, %d failed\n", checks, fails);
 	return fails ? 1 : 0;

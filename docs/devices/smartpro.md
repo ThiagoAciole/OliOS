@@ -21,7 +21,8 @@ the rest updates this list.
 
 - Wi-Fi of its own, its own hotspot for File Transfer, and Bluetooth
   headphones for game sound.
-- Its 1280x720 panel, mounted turned, filled in 16:9; both sticks reach games.
+- Its 1280x720 panel, mounted turned, filled in 16:9; both sticks reach games,
+  and **Sticks** calibrates them (below).
 - The GPU systems (Dreamcast, NAOMI, Atomiswave, Nintendo 64, PSP, Saturn),
   the old-screen shaders, Screen Colors and Night Mode, as on the Brick.
 - The Brick's closed files (graphics and Wi-Fi), from ZyperOS Installer.
@@ -29,6 +30,29 @@ the rest updates this list.
   (below).
 - Not yet: PortMaster's ports, OpenBOR and your PICO-8, NES Player 2, the
   Link Cable, rumble and its side lights.
+
+## The sticks
+
+No driver reads the Smart Pro's controls: `tools/sppad.c` does, started by
+the system before ZyperOS, and every program reads the gamepad it makes
+(`-1800..1800` each way, as the R36S's driver reports). A stick's centre is
+the mean of 8 readings at rest: a spread over 200 raw, TrimUI's own line
+for a stick moved (MainUI's calibration, firmware 1.1.1), starts the count
+again, so a stick held as the handheld starts is no centre until it is let
+go. Its log (`/tmp/sppad.log`, in the logs a tester sends) says each
+centre and how far its readings spread, the proof of that line on each
+unit.
+
+How far a stick goes each way is the calibration's, where one is kept
+(**Sticks**, DESIGN.md 11.74): the launcher gives sppad a gain for each
+direction at each start on sppad's socket (`/run/sppad/sppad.sock`, root's
+alone: its folder 0700, the socket 0600, any other user's peer closed; the
+commands in `tools/sppad.h`), so a push to 98% of the way measured is the
+end. With
+none kept, each direction learns its reach as it goes, as before: a third of
+the centre's value until the stick goes further. TrimUI's own calibration
+(`/mnt/UDISK/joypad.config` on the eMMC) is not read: ZyperOS never touches
+the eMMC.
 
 ## The DX delays
 

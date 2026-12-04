@@ -503,7 +503,8 @@ game's", then the last page, In a game: MENU, MENU then X (Quit), volume,
 brightness and POWER. Left and right change the page, B goes back, and MENU
 goes back to the game.
 
-**Sticks** (on a handheld whose sticks can be calibrated: the R36S). A
+**Sticks** (on a handheld whose sticks can be calibrated: the R36S and the
+TrimUI Smart Pro). A
 stick often reaches further one way than the other, so a game reads a full
 push on the short side as a part push: in Super Mario 64, Mario walks one way
 and runs the other. **Sticks**, under Hotkeys in **MENU > System** and in a

@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tarik Caramanico <tarikcaramanico@gmail.com>
+Subject: [PATCH] The Link Cable's cut: INET_DIAG, its TCP half and INET_DIAG_DESTROY
+ in brick_defconfig. When the link is lost (a bye, no beat) the launcher ends
+ the game's own link socket with SOCK_DESTROY on NETLINK_SOCK_DIAG (ZyperOS's
+ src/linknet.c, linknet_cut), so a core blocked in its read is let go at
+ once. TrimUI's settings (0008) had INET_DIAG off, so the call had nothing to
+ answer it. The Pixel 2 and the R36S have the same (board/px2/linux.config).
+ SOCK_DESTROY is in the kernel since 4.5; this one is 4.9. About 20 KB of
+ Image.
+
+---
+ arch/arm64/configs/brick_defconfig | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/configs/brick_defconfig b/arch/arm64/configs/brick_defconfig
+index 69ee4f8..0c629d5 100644
+--- a/arch/arm64/configs/brick_defconfig
++++ b/arch/arm64/configs/brick_defconfig
+@@ -66,7 +66,9 @@ CONFIG_SYN_COOKIES=y
+ # CONFIG_INET_XFRM_MODE_TRANSPORT is not set
+ # CONFIG_INET_XFRM_MODE_TUNNEL is not set
+ # CONFIG_INET_XFRM_MODE_BEET is not set
+-# CONFIG_INET_DIAG is not set
++CONFIG_INET_DIAG=y
++CONFIG_INET_TCP_DIAG=y
++CONFIG_INET_DIAG_DESTROY=y
+ CONFIG_TCP_CONG_ADVANCED=y
+ # CONFIG_TCP_CONG_BIC is not set
+ # CONFIG_TCP_CONG_WESTWOOD is not set

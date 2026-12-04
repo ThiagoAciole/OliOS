@@ -101,8 +101,8 @@ static void sticks_stage(void *ctx, SDL_Renderer *r, float x, float y, float w, 
 
 static void sticks_begin(uint32_t now)
 {
-	g_ts.have_before = stickcal_read(NULL, g_ts.before);
-	stickcal_measure(NULL);
+	g_ts.have_before = stickcal_read(g_ts.before);
+	stickcal_measure();
 	plat_sticks_raw(true);
 	stickcal_begin(&g_ts.run, g_ts.have_before ? g_ts.before : NULL, now);
 	memset(g_ts.raw, 0, sizeof g_ts.raw);
@@ -114,8 +114,8 @@ static void sticks_end(void)
 {
 	if (!g_ts.on) return;
 	if (!g_ts.saved) {
-		if (g_ts.have_before) stickcal_write(NULL, g_ts.before);
-		else stickcal_apply(db_dev(), NULL);
+		if (g_ts.have_before) stickcal_write(g_ts.before);
+		else stickcal_apply(db_dev());
 	}
 	plat_sticks_raw(false);
 	g_ts.on = false;
@@ -141,7 +141,7 @@ static void sticks_frame(tour *t, uint32_t now)
 			stickcal_reaches(&g_ts.run, i, reach);
 			stickcal_keep(db_dev(), i, reach);
 		}
-		stickcal_apply(db_dev(), NULL);
+		stickcal_apply(db_dev());
 		g_ts.saved = true;
 		fprintf(stderr, "tour: the sticks calibrated and kept\n");
 		tour_sound(tour_sticks_done(t, now));

@@ -7,4 +7,5 @@ ZYDEV_CPU = cortex-a35
 ZYDEV_BACKEND = r36s
 ZYDEV_DIATOM_PORT = r36s
 ZYDEV_HELPERS = portkeys zyhome update p2d ports p8fx
+ZYDEV_STICKS = rocknix
 ZYDEV_SHADERDEMO = 640x480

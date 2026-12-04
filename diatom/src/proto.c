@@ -49,6 +49,8 @@
 static int  g_listen = -1;
 static int  g_conn   = -1;
 static int  g_wake   = -1;   /* see diatom_proto_wake_fd */
+static int  g_watch  = -1;   /* see diatom_proto_watch_fd */
+static bool g_watch_ready;
 static char g_path[256];
 static char g_in[4096];      /* accumulates until a newline arrives */
 static size_t g_used;
@@ -421,10 +423,13 @@ static bool accept_newest(void)
 
 void diatom_proto_wake_fd(int fd) { g_wake = fd; }
 
+void diatom_proto_watch_fd(int fd) { g_watch = fd; g_watch_ready = false; }
+bool diatom_proto_watch_ready(void) { return g_watch_ready; }
+
 diatom_msg_kind diatom_proto_poll(diatom_msg *out, int timeout_ms, bool running)
 {
-	struct pollfd p[3];
-	int n = 0, li = -1, ci = -1, wi = -1;
+	struct pollfd p[4];
+	int n = 0, li = -1, ci = -1, wi = -1, xi = -1;
 	ssize_t got;
 
 	memset(out, 0, sizeof *out);
@@ -439,8 +444,13 @@ diatom_msg_kind diatom_proto_poll(diatom_msg *out, int timeout_ms, bool running)
 	p[n].fd = g_listen; p[n].events = POLLIN; li = n++;
 	if (g_conn >= 0) { p[n].fd = g_conn; p[n].events = POLLIN; ci = n++; }
 	if (g_wake >= 0) { p[n].fd = g_wake;  p[n].events = POLLIN; wi = n++; }
+	if (g_watch >= 0 && !g_watch_ready) { p[n].fd = g_watch; p[n].events = POLLIN; xi = n++; }
 
 	if (poll(p, (nfds_t)n, timeout_ms) <= 0) return DIATOM_MSG_NONE;
+
+	/* Its bytes are its owner's: only noted, and no longer watched */
+	if (xi >= 0 && (p[xi].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)))
+		g_watch_ready = true;
 
 	/* Drained and thrown away. The only information a wake byte carries is
 	 * that this call should return so the caller can look at its flags. */
@@ -598,6 +608,15 @@ diatom_msg_kind diatom_proto_poll(diatom_msg *out, int timeout_ms, bool running)
 		 * so proto stays 14: an older Diatom ignores the key and maps every
 		 * core in its folder, as it did, and a PREMAP with no list maps
 		 * none. */
+		/* PAUSED for=link and LINKBACK, the Link Cable's hold (main.c's
+		 * link_hold): the other linked handheld's game paused, and
+		 * Gambatte asked this one's to be held inside its frame. Paused
+		 * as for MENU, PREVIEW first, until the link has something; then
+		 * LINKBACK, and the launcher hands the display back as from its
+		 * menu (RESUMING, RESUME). STOP and QUIT end the game meanwhile;
+		 * SAVE, LOAD and RESET are refused (inside a frame). Additive, so
+		 * proto stays 14: an old launcher says no "pause" in its hello or
+		 * welcome, so neither linked core sends HOLD (src/link.c). */
 		diatom_proto_send("READY\tproto=14\tstate=%s", running ? "running" : "idle");
 		/* A displaced launcher is a vanished one, and every loop already
 		 * knows what that means - the in-game menu resumes the game. Said

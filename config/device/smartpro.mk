@@ -7,3 +7,4 @@ ZYDEV_CPU = cortex-a53
 ZYDEV_BACKEND = brick
 ZYDEV_DIATOM_PORT = brick
 ZYDEV_HELPERS = portkeys zyhome update p2d ports btplayer btalsa p8fx sppad
+ZYDEV_STICKS = sppad

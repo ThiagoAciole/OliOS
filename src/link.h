@@ -36,9 +36,24 @@
  *               LINK_BEAT_PORT: hello and welcome, a beat every half second
  *               while linked, and bye. The beat is how a lost link is told:
  *               no beat for LINK_LOST_MS is the other one gone (out of
- *               range, off), said once over the game, and the core's link
- *               turned off. The launchers keep beating while their game is
- *               paused, so a menu is never a lost link.
+ *               range, off), said once over the game, the core's link
+ *               turned off and its socket cut (link_ops's cut), so a core
+ *               waiting on the other in its read is let go at once. The
+ *               launchers keep beating while their game is paused, so a
+ *               menu is never a lost link. On the cable, the cable out is
+ *               the link lost at once (link_ops's cable_out).
+ *
+ * A menu on one pauses both games (DESIGN.md 11.72): Gambatte's link waits
+ * for the other's answer inside the game's frame, so a game whose other one
+ * paused stood still in that wait, and ten seconds later the patch's timeout
+ * read the cable as pulled and the game reset itself (Double Dragon II on an
+ * R36S, the Pixel 2's menu open). Now the paused one's core says HOLD in the
+ * link's own stream and GO when it goes on (mk/patches/gambatte-link.patch),
+ * the other's Diatom pauses in that wait (PAUSED for=link) until GO, and its
+ * launcher says the other one paused. Only when both speak it: each hello
+ * and welcome says "pause" (LINK_FEATURE_PAUSE), and the core's option for
+ * it (gambatte_gb_link_pause) is on only when the other one's said it. A
+ * handheld on an older ZyperOS says nothing, and is sent no HOLD.
  *
  * Or over one USB-C cable between two Pixel 2s, with no code and no Wi-Fi
  * adapter (LINK_CABLE, Tarik's ask of 2026-11-22; plat_link_cable: the
@@ -102,11 +117,14 @@
 #define LINK_LINE_MAX    96
 #define LINK_HOSTS_MAX   6
 #define LINK_ADDR_MAX    16
+/* A hello's or welcome's fifth field, what its link knows */
+#define LINK_WORDS_MAX   32
 
 /* A beat every LINK_BEAT_MS; none for LINK_LOST_MS is a lost link. Six
  * seconds: a launcher blocked as long as a hotspot's start or a state's save
- * is not a lost link, and the core's own wait for an answer (ten seconds,
- * the patch) is still longer, so the core is told before it gives up. */
+ * is not a lost link. The core has no wait of its own any more: a core
+ * waiting on the other in its read is let go when the link is lost (its
+ * socket cut, link_ops's cut), and a paused other one says HOLD. */
 #define LINK_BEAT_MS     500
 #define LINK_LOST_MS     6000
 
@@ -186,24 +204,38 @@ link_side link_cable_side(bool wants_power, bool host_now, bool fed_by_data);
 bool link_cable_choice_ok(link_side side, bool host);
 
 /* The SETOPT lines to Diatom for `role`, into `lines`: the mode, and for the
- * server and the client the port and the twelve digits of `addr` (the
- * server's own, the client's host's), fourteen in all; off is the mode
- * alone ("Not Connected"). Their count, or 0 when `addr` is no address or
- * `max` is too few. */
-int link_opt_lines(link_role role, const char *addr, char lines[][LINK_LINE_MAX], int max);
+ * server and the client the port, the twelve digits of `addr` (the
+ * server's own, the client's host's) and whether the core says HOLD and GO
+ * (`pause`: the other one's hello or welcome said LINK_FEATURE_PAUSE),
+ * fifteen in all; off is the mode alone ("Not Connected"). Their count, or
+ * 0 when `addr` is no address or `max` is too few. */
+int link_opt_lines(link_role role, const char *addr, bool pause, char lines[][LINK_LINE_MAX], int max);
 
 /* The launchers' datagrams, one line of tab-separated words:
- * "ZLINK1\t<kind>\t<name>\t<game>". The game is the title the other one
- * plays (the host's in its welcome, the joiner's in its hello), for the
- * log; tabs and line ends in it become spaces. */
+ * "ZLINK1\t<kind>\t<name>\t<game>", and a hello and a welcome from
+ * 1.1.1-rc.10 on a fifth, what this one's link knows, words with a space
+ * between ("pause"). The game is the title the other one plays (the host's
+ * in its welcome, the joiner's in its hello), for the log; tabs and line
+ * ends in it and in the words become spaces. An older launcher reads the
+ * fourth field up to its tab and never sees the fifth, and sends none, so
+ * a link with one has no words: the old behavior, never a HOLD. */
 typedef enum { LINK_MSG_NONE, LINK_MSG_HELLO, LINK_MSG_WELCOME, LINK_MSG_BUSY,
                LINK_MSG_BEAT, LINK_MSG_BYE } link_msg;
-/* The datagram into `out`; its length, 0 when it does not fit */
-unsigned link_wire(link_msg kind, const char *name, const char *game, char *out, unsigned n);
+/* What this one's link knows, in its hello and welcome: its Gambatte says
+ * HOLD when its game pauses and GO when it goes on, and waits on the
+ * other's (mk/patches/gambatte-link.patch) */
+#define LINK_FEATURE_PAUSE "pause"
+/* The datagram into `out`, `words` its fifth field (NULL for none); its
+ * length, 0 when it does not fit */
+unsigned link_wire(link_msg kind, const char *name, const char *game, const char *words,
+                   char *out, unsigned n);
 /* `buf` (`len` bytes, not terminated) read: LINK_MSG_NONE for anything that
- * is not one. `name` and `game` may be NULL. */
+ * is not one. `name`, `game` and `words` (the fifth field, "" for none)
+ * may be NULL. */
 link_msg link_wire_read(const char *buf, unsigned len, char *name, unsigned namen,
-                        char *game, unsigned gamen);
+                        char *game, unsigned gamen, char *words, unsigned wordsn);
+/* `word` is one of `words` ("pause" in "pause x"), whole */
+bool link_word(const char *words, const char *word);
 
 /* ---- what it is done with ------------------------------------------------ */
 
@@ -284,6 +316,17 @@ typedef struct {
 	unsigned (*now)(void);
 	/* A notice over the game; `peer` the other one's name */
 	void (*notice)(link_news what, const char *peer);
+	/* While linked on the cable: the cable out, read at once. The host's
+	 * end (`host`): no power comes in any more, so its gadget has nobody;
+	 * the joiner's: the port gives no power, or the other's network on it
+	 * went (an R36S's port stays a host with nothing on it) */
+	bool (*cable_out)(bool host);
+	/* The game's own link socket cut in the kernel (src/linknet.h's
+	 * linknet_cut on Gambatte's port), so a core waiting in its read on the
+	 * other one is let go at once: that connection alone, the core the
+	 * server (`server`, else the client) and `peer` the other handheld's
+	 * address. How many, or -1 when it could not */
+	int  (*cut)(bool server, const char *peer);
 } link_ops;
 
 /* The ops (NULL keeps the ones in use), and this handheld's adapter address
@@ -346,6 +389,9 @@ link_role    link_role_now(void);
  * known) */
 const char  *link_self_name(void);
 const char  *link_peer_name(void);
+/* Both cores say HOLD and GO: the other one's hello or welcome said
+ * LINK_FEATURE_PAUSE (false until linked, and with an older ZyperOS) */
+bool         link_pauses_both(void);
 /* The hosts the scan found, by name, and how many; whether a scan has
  * answered yet */
 int          link_host_count(void);

@@ -141,8 +141,8 @@ in a comment.
 
 **The platform layer.** `src/device/<backend>.c` (and its `_hw.c`) is what
 the launcher asks the handheld. Every hook in `src/platform.h`,
-`src/device.h`, `src/usbpeer.h`, `src/usbport.h` and `src/hwreport.h` ends
-in one mark:
+`src/device.h`, `src/usbpeer.h`, `src/usbport.h`, `src/hwreport.h` and
+`src/stickcal.h` ends in one mark:
 
 - `/* required */`: the platform file defines it (the display and its
   present, input, the levels, the backlight, the battery, the cable's
@@ -156,6 +156,17 @@ in one mark:
 Start with the required ones and add the rest part by part.
 `make check-platform-hooks` finds each backend from `config/device/*.mk`
 and fails on a required hook it lacks.
+
+**Sticks to calibrate.** What reads the sticks is a file of its own,
+`src/device/<name>_sticks.c`, which answers `plat_stick_gains` with a
+reader (`src/stickcal.h`: here, measure, read, write, own); the build names
+it (`sticks` in `src/device/<id>_build.c`, `ZYDEV_STICKS`). The R36S's is
+`rocknix_sticks.c` (its joypad driver's gain files), the Smart Pro's
+`sppad_sticks.c` (its pad program's socket). A handheld whose sticks read
+the same way names that file; one of another kind adds its own. Nothing
+shared changes: the Sticks row, the measure, Try It and the tutorial step
+come with the reader (DESIGN.md 11.74). Checks: `make check-stickcal`, `make
+check-platform-hooks`.
 
 Checks: `make check-devicegen`, `make check-platform-hooks`, `make
 check-plastron-flavors`, `make check-inmodel`, and on Linux `make

@@ -102,6 +102,10 @@ typedef struct {
 	 * still runs (cheats.c) */
 	void   (*cheat_reset)(void);
 	void   (*cheat_set)(unsigned, bool, const char *);
+	/* Gambatte's own for the Link Cable (mk/patches/gambatte-link.patch):
+	 * this game paused (true) or going on (false), said to the other
+	 * handheld's core. NULL for every other core. */
+	void   (*link_pause)(bool);
 } diatom_core;
 
 /* zip.c - launcher libraries arrive zipped, one ROM per archive */
@@ -185,6 +189,20 @@ void diatom_env_suppress(uint32_t mask);
  * set per game. */
 typedef uint32_t (*diatom_poll_hook)(uint32_t pad, uint32_t pressed, uint32_t *give);
 void diatom_env_poll_hook(diatom_poll_hook fn);
+
+/* The Link Cable's hold (mk/patches/gambatte-link.patch): the core asks for
+ * it inside retro_run with the frontend's own environment call
+ * DIATOM_ENV_LINK_HOLD, when the other handheld's game paused while this
+ * one's waits on the link. `fn` holds the game until the link's socket `fd`
+ * has something to read, then 1, or 0 when the game ends meanwhile, or -1
+ * when it cannot hold one (the core then waits in its read). NULL for none. */
+#define DIATOM_ENV_LINK_HOLD (RETRO_ENVIRONMENT_PRIVATE | 0x5A4C)
+struct diatom_link_hold {
+	int fd;       /* in */
+	int result;   /* out */
+};
+typedef int (*diatom_link_hold_fn)(int fd);
+void diatom_env_link_hold(diatom_link_hold_fn fn);
 /* What went down at the core's polls since the last call, a tap let go
  * again too, gathered over all of a turn's frames (a fast turn runs several):
  * the frame loop's own keys, read once a turn. Each call starts it again. */
@@ -565,6 +583,15 @@ diatom_msg_kind diatom_proto_poll(diatom_msg *out, int timeout_ms, bool running)
  *
  * -1 to unregister. */
 void diatom_proto_wake_fd(int fd);
+
+/* An fd polled alongside the socket for its owner, unlike the wake fd: once
+ * it has something to read (or its end), the poll that sees it returns as
+ * for the launcher's line or nothing, diatom_proto_watch_ready says true
+ * from then on, the fd is no longer polled, and its bytes are left alone.
+ * The Link Cable's hold (main.c, link_hold) waits on the game's link with
+ * it. -1 to unregister; each call starts it again. */
+void diatom_proto_watch_fd(int fd);
+bool diatom_proto_watch_ready(void);
 
 /* Async-signal-safe, for the crash handler. `line` must be a complete constant
  * with its own newline: nothing that formats a string is callable from there. */

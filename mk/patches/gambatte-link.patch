@@ -1,11 +1,28 @@
 gambatte (libretro/gambatte-libretro 77f2567): its network Game Link as two
 handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
 
-- A peer that went away without closing (out of range, its battery out)
-  left the side waiting for its answer blocked in read() until TCP gave up,
-  the game frozen for minutes. Each read and write now waits at most ten
-  seconds (SO_RCVTIMEO, SO_SNDTIMEO), and a timeout is the cable pulled:
-  0xFF to the game, and the connection made again.
+- A peer that went away without closing (the cable out, out of range,
+  its battery out) left the side waiting for its answer blocked in read()
+  until TCP gave up, the game frozen for minutes. It still waits there for
+  as long as the other one is there; one that went is ended by its
+  launcher, which cuts the socket in the kernel (SOCK_DESTROY, ZyperOS's
+  src/linknet.c): the read returns at once, 0xFF goes to the game as for a
+  pulled cable, and the connection is made again. A ten-second wait of
+  its own (SO_RCVTIMEO, SO_SNDTIMEO) read the other player's open menu as
+  a pulled cable, and Double Dragon II reset itself (2026-12-03); it is
+  gone.
+- A menu on one handheld pauses both games. retro_zyperos_link_pause(),
+  which the frontend calls as it pauses the game and as it goes on, says
+  HOLD {0, 'H'} and GO {0, 'G'} to the other core: two-byte units of their
+  own, written and read whole as the game's are, told apart by the second
+  byte (a game's is 0, 1 or 128), and sent only when both cores know them
+  (the option gambatte_gb_link_pause, which ZyperOS's launchers set when
+  both say they can). The side that reads HOLD where it waits for the
+  other (the master's answer, the slave's next transfer) asks its
+  frontend to hold the game until the link has something to read
+  (RETRO_ENVIRONMENT_PRIVATE | 0x5A4C, with the socket); a frontend that
+  cannot waits in the read. tools/gblink-loopback.c checks it with HOLD
+  in the middle of a transfer.
 - A write to a peer that had reset the connection raised SIGPIPE, which
   ends the emulator: send() with MSG_NOSIGNAL (SO_NOSIGPIPE where there is
   none).
@@ -28,38 +45,118 @@ handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
   between games (Diatom) kept the socket open after the game, and the other
   handheld waited on it.
 
---- a/libgambatte/src/gambatte-memory.cpp
-+++ b/libgambatte/src/gambatte-memory.cpp
-@@ -181,8 +181,11 @@
- 		if (intreq_.eventTime(intevent_serial) <= cc) {
- #ifdef HAVE_NETWORK
- 			bool fire = ((ioamhram_[0x102] & 0x80) == 0x80);
-+			/* The bits still to come, the value's lowest serialCnt_
-+			 * (ZyperOS, mk/patches/gambatte-link.patch: its top bits
-+			 * again, after a read in the middle of the transfer) */
- 			ioamhram_[0x101] = ((ioamhram_[0x101] << serialCnt_) |
--					    (serialize_value_ >> (8 - serialCnt_))) & 0xFF;
-+					    (((serialize_value_ << (8 - serialCnt_)) & 0xFF) >> (8 - serialCnt_))) & 0xFF;
- #else
-          ioamhram_[0x101] = (((ioamhram_[0x101] + 1) << serialCnt_) - 1) & 0xFF;
+--- a/libgambatte/libretro/libretro.cpp
++++ b/libgambatte/libretro/libretro.cpp
+@@ -1351,6 +1351,9 @@
+          option_display.key = "gambatte_gb_link_network_port";
+          environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &option_display);
+ 
++         option_display.key = "gambatte_gb_link_pause";
++         environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &option_display);
++
+          for (i = 0; i < 12; i++)
+          {
+             char key[64] = {0};
+@@ -1648,8 +1651,43 @@
+ static SerialMode gb_serialMode = SERIAL_NONE;
+ static int gb_NetworkPort = 12345;
+ static std::string gb_NetworkClientAddr;
++
++/* ZyperOS (mk/patches/gambatte-link.patch): a menu on one handheld pauses
++ * both games. The frontend asks for it (gambatte_link_hold_wait) with its
++ * own environment call, which a frontend that does not know it refuses:
++ * the game then waits in its read, as before. */
++#define RETRO_ENVIRONMENT_ZYPEROS_LINK_HOLD (RETRO_ENVIRONMENT_PRIVATE | 0x5A4C)
++struct retro_zyperos_link_hold {
++   int fd;      /* in: the link's socket */
++   int result;  /* out: 1 it has something to read, 0 the game ends */
++};
++
++int gambatte_link_hold_wait(int fd)
++{
++   struct retro_zyperos_link_hold hold;
++
++   hold.fd = fd;
++   hold.result = 0;
++   if (!environ_cb || !environ_cb(RETRO_ENVIRONMENT_ZYPEROS_LINK_HOLD, &hold))
++      return -1;
++   return hold.result ? 1 : 0;
++}
  #endif
-@@ -199,8 +202,12 @@
- 			int const targetCnt = serialCntFrom(intreq_.eventTime(intevent_serial) - cc,
- #ifdef HAVE_NETWORK
- 			                                    serialize_is_fastcgb_);
-+			/* The next bits of the value, after the 8 - serialCnt_ in
-+			 * already. It shifted in the value's top bits at every read,
-+			 * so a game that waits on SC read every byte as 0x00 or
-+			 * 0xFF, its top bit eight times (ZyperOS, gambatte-link.patch) */
- 			ioamhram_[0x101] = ((ioamhram_[0x101] << (serialCnt_ - targetCnt)) |
--					    (serialize_value_ >> (8 - (serialCnt_ - targetCnt)))) & 0xFF;
-+					    (((serialize_value_ << (8 - serialCnt_)) & 0xFF) >> (8 - (serialCnt_ - targetCnt)))) & 0xFF;
- #else
-                                              ioamhram_[0x102] & isCgb() * 2);
-          ioamhram_[0x101] = (((ioamhram_[0x101] + 1) << (serialCnt_ - targetCnt)) - 1) & 0xFF;
+ 
++/* ZyperOS: the frontend paused this game (true: its menu, its lock) or
++ * goes on with it (false); the other handheld's core is told (HOLD, GO)
++ * when the link is up and both know them (gambatte_gb_link_pause). Called
++ * between frames. */
++extern "C" RETRO_API void retro_zyperos_link_pause(bool paused)
++{
++#ifdef HAVE_NETWORK
++   if (gb_serialMode != SERIAL_NONE)
++      gb_net_serial.pause(paused);
++#else
++   (void)paused;
++#endif
++}
++
+ void retro_get_system_info(struct retro_system_info *info)
+ {
+    info->library_name = "Gambatte";
+@@ -2437,6 +2475,12 @@
+       gb_NetworkPort=atoi(var.value);
+    }
+ 
++   /* ZyperOS: HOLD and GO said to the other one, which knows them too */
++   var.key = "gambatte_gb_link_pause";
++   var.value = NULL;
++   gb_net_serial.setPauseWord(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
++         !strcmp(var.value, "enabled"));
++
+    unsigned ip_index = 1;
+    gb_NetworkClientAddr = "";
+ 
+@@ -2860,6 +2904,14 @@
+ void retro_unload_game()
+ {
+    rom_loaded = false;
++#ifdef HAVE_NETWORK
++   /* The link ends with its game: a frontend that keeps the core loaded
++    * between games (ZyperOS's Diatom) kept the socket open, and the other
++    * handheld waited on it (mk/patches/gambatte-link.patch) */
++   gb_net_serial.stop();
++   gb.setSerialIO(NULL);
++   gb_serialMode = SERIAL_NONE;
++#endif
+    /* Clear per-game state so a subsequent retro_load_game with
+     * a different ROM doesn't see leftovers (palette autodetect
+     * keying off internal_game_name, frame-pacing ratio, cached
+--- a/libgambatte/libretro/libretro_core_options.h
++++ b/libgambatte/libretro/libretro_core_options.h
+@@ -897,6 +897,22 @@
+       },
+       "56400"
+    },
++   {
++      /* ZyperOS (mk/patches/gambatte-link.patch): the launchers set it
++       * when both handhelds' cores know HOLD and GO */
++      "gambatte_gb_link_pause",
++      "Network Link Pauses Both Games",
++      "Pause Both Games",
++      "Pausing this game pauses the other one's too, when its core can. Both cores must have this enabled.",
++      NULL,
++      "gb_link",
++      {
++         { "disabled", NULL },
++         { "enabled",  NULL },
++         { NULL, NULL },
++      },
++      "disabled"
++   },
+    {
+       "gambatte_gb_link_network_server_ip_1",
+       "Network Link Server Address Pt. 01: x__.___.___.___",
 --- a/libgambatte/libretro/net_serial.cpp
 +++ b/libgambatte/libretro/net_serial.cpp
-@@ -13,7 +13,93 @@
+@@ -13,7 +13,114 @@
  #include <sys/socket.h>
  #include <sys/ioctl.h>
  #include <netinet/in.h>
@@ -71,15 +168,15 @@ handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
 +#endif
 +
 +#ifndef _WIN32
-+/* ZyperOS (mk/patches/gambatte-link.patch): the link as two handhelds on
-+ * Wi-Fi need it. A peer that goes away without closing (out of range, its
-+ * battery out) left the side waiting for its answer blocked in read() until
-+ * TCP gave up, a quarter of an hour, the game frozen; now each read and
-+ * write waits at most LINK_IO_TIMEOUT_S, and a timeout is a cable pulled
-+ * (0xFF to the game) and a new connection. Ten seconds is long enough for
-+ * the other player to open their menu and come back, which pauses this
-+ * side's game while it waits, and short enough not to look like a hang. */
-+#define LINK_IO_TIMEOUT_S 10
++/* ZyperOS (mk/patches/gambatte-link.patch): the link as two handhelds need
++ * it. The side waiting for the other's answer waits in read() for as long
++ * as the other is there: a paused other one says so (HOLD, below), and one
++ * that went (the cable out, out of range, its battery out) is ended by its
++ * launcher, which cuts this socket in the kernel (SOCK_DESTROY) and reads
++ * as a cable pulled here (0xFF to the game) and a new connection. It had a
++ * ten-second wait of its own, which read the other player's menu as a
++ * pulled cable: Double Dragon II reset itself on an R36S while the Pixel 2
++ * it was linked with had its menu open (2026-12-03). */
 +/* How often a lost connection is tried again, on a monotonic clock: it was
 + * five seconds of clock(), the process's CPU time, so up to half a minute on
 + * a handheld whose emulator uses a fifth of a core. */
@@ -96,18 +193,13 @@ handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
 +	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 +}
 +
-+/* No Nagle (two bytes each way per transfer), the timeouts above, and no
-+ * SIGPIPE where the system has no MSG_NOSIGNAL */
++/* No Nagle (two bytes each way per transfer), and no SIGPIPE where the
++ * system has no MSG_NOSIGNAL */
 +static void link_socket_setup(int fd)
 +{
-+	struct timeval tv;
 +	int one = 1;
 +
-+	tv.tv_sec = LINK_IO_TIMEOUT_S;
-+	tv.tv_usec = 0;
 +	setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-+	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-+	setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 +#ifdef SO_NOSIGPIPE
 +	setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
 +#endif
@@ -134,8 +226,8 @@ handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
 +	return true;
 +}
 +
-+/* Both bytes, or false: a closed peer (0), an error or the timeout. The two
-+ * bytes can come in two segments, and the second was read as garbage. */
++/* Both bytes, or false: a closed peer (0), or an error (the link cut). The
++ * two bytes can come in two segments, and the second was read as garbage. */
 +static bool link_read2(int fd, unsigned char *buf)
 +{
 +	size_t done = 0;
@@ -144,24 +236,141 @@ handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
 +		ssize_t n = ::recv(fd, (char *)buf + done, 2 - done, 0);
 +		if (n <= 0) {
 +			if (n < 0 && errno == EINTR) continue;
++			/* The other end closed, or its launcher cut this one: said
++			 * as such, not as whatever errno held before */
++			if (n == 0) errno = ENOTCONN;
 +			return false;
 +		}
 +		done += (size_t)n;
 +	}
 +	return true;
 +}
++
++/* A menu on one handheld pauses both games (ZyperOS, DESIGN.md 11.72).
++ *
++ * The link is two-byte units, each written whole by link_write2 and read
++ * whole by link_read2, by the game's thread alone on each side, in order:
++ * a master's request {value, 0 or 1 (fastCgb)}, a slave's reply {value,
++ * 128}, and two of ZyperOS's own, sent only when both cores know them (the
++ * launchers agree on it first, and set gambatte_gb_link_pause):
++ *
++ *   HOLD {0, 'H'}  this side's game paused (its menu, its lock): sent by
++ *                  the frontend's retro_zyperos_link_pause between frames
++ *   GO   {0, 'G'}  and going on again, on the same connection
++ *
++ * The second byte tells a unit's kind, and 'H' and 'G' are never a game's
++ * (0, 1, 128), so wherever one comes (before a request, between a request
++ * and its reply, beside another HOLD) it is read as itself and the game's
++ * own units around it as they were. HOLD makes the side that reads it
++ * wait for GO in its frontend's own pause (gambatte_link_hold_wait), not
++ * in its read: the master that waits for the paused one's reply, and the
++ * slave whose game waits on the link. A slave whose game is not on the
++ * link at that moment reads HOLD when it next is. */
++#define LINK_UNIT_HOLD 0x48
++#define LINK_UNIT_GO   0x47
  #endif
  
  NetSerial::NetSerial()
-@@ -24,6 +110,7 @@
+@@ -24,6 +131,10 @@
  , server_fd_(-1)
  , sockfd_(-1)
  , lastConnectAttempt_(0)
 +, lastTryMs_(0)
++, pause_word_(false)
++, conn_(0)
++, held_conn_(0)
  {
  }
  
-@@ -66,6 +153,7 @@
+@@ -45,11 +156,87 @@
+ 
+ 	return checkAndRestoreConnection(false);
+ }
++void NetSerial::setPauseWord(bool on)
++{
++	pause_word_ = on;
++}
++
++void NetSerial::pause(bool paused)
++{
++#ifndef _WIN32
++	unsigned char unit[2];
++
++	if (!paused) {
++		/* GO only on the connection HOLD went on: a new one never saw it */
++		bool owed = held_conn_ && held_conn_ == conn_ && sockfd_ >= 0 && !is_stopped_;
++
++		held_conn_ = 0;
++		if (!owed) return;
++	} else if (is_stopped_ || !pause_word_ || sockfd_ < 0 || held_conn_) {
++		return;
++	}
++	unit[0] = 0;
++	unit[1] = paused ? LINK_UNIT_HOLD : LINK_UNIT_GO;
++	if (!link_write2(sockfd_, unit)) {
++		gambatte_log(RETRO_LOG_ERROR, "Error writing to socket: %s\n", strerror(errno));
++		close(sockfd_);
++		sockfd_ = -1;
++		return;
++	}
++	if (paused) held_conn_ = conn_;
++	gambatte_log(RETRO_LOG_INFO, "GameLink network: this game %s (%s to the other)\n",
++			paused ? "paused" : "goes on", paused ? "HOLD" : "GO");
++#else
++	(void)paused;
++#endif
++}
++
++#ifndef _WIN32
++/* The other one's game paused (HOLD read): this side waits for its GO. One
++ * already here ends it at once (the other's menu was open for a moment, or
++ * this slave's game was off the link meanwhile); else the frontend holds
++ * this game until the link has something, and one that cannot waits in the
++ * next read. False when the frontend ends the game meanwhile. */
++bool NetSerial::otherPaused()
++{
++	unsigned char unit[2];
++	int avail = 0;
++
++	if (ioctl(sockfd_, FIONREAD, &avail) == 0 && avail >= 2 &&
++	    ::recv(sockfd_, (char *)unit, 2, MSG_PEEK) == 2 && unit[1] == LINK_UNIT_GO) {
++		link_read2(sockfd_, unit);
++		return true;
++	}
++	gambatte_log(RETRO_LOG_INFO, "GameLink network: the other game paused (HOLD): waiting for its GO\n");
++	if (gambatte_link_hold_wait(sockfd_) == 0) {
++		gambatte_log(RETRO_LOG_INFO, "GameLink network: the game ends while the other is paused\n");
++		return false;
++	}
++	return true;
++}
++
++/* The next unit that is the game's, HOLD and GO taken on the way. False
++ * for a closed or cut link, or a game ended while the other was paused. */
++bool NetSerial::takeUnit(unsigned char *unit)
++{
++	for (;;) {
++		if (!link_read2(sockfd_, unit)) return false;
++		if (unit[1] == LINK_UNIT_HOLD) {
++			if (!otherPaused()) return false;
++			continue;
++		}
++		if (unit[1] == LINK_UNIT_GO) continue;
++		return true;
++	}
++}
++#endif
++
+ void NetSerial::stop()
+ {
+ 	if (!is_stopped_) {
+ 		gambatte_log(RETRO_LOG_INFO, "Stopping GameLink network\n");
+ 		is_stopped_ = true;
++		held_conn_ = 0;
+ 		if (sockfd_ >= 0) {
+ 			close(sockfd_);
+ 			sockfd_ = -1;
+@@ -66,6 +253,7 @@
  	if (is_stopped_) {
  		return false;
  	}
@@ -169,7 +378,7 @@ handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
  	if (sockfd_ < 0 && throttle) {
  		clock_t now = clock();
  		// Only attempt to establish the connection every 5 seconds
-@@ -74,6 +162,14 @@
+@@ -74,6 +262,14 @@
  		}
  	}
  	lastConnectAttempt_ = clock();
@@ -184,7 +393,7 @@ handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
  	if (is_server_) {
  		if (!startServerSocket()) {
  			return false;
-@@ -104,6 +200,14 @@
+@@ -104,6 +300,14 @@
  			return false;
  		}
  
@@ -199,17 +408,18 @@ handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
  		if (bind(fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
  			gambatte_log(RETRO_LOG_ERROR, "Error on binding: %s\n", strerror(errno));
  			close(fd);
-@@ -148,6 +252,9 @@
+@@ -148,6 +352,10 @@
  			gambatte_log(RETRO_LOG_ERROR, "Error on accept: %s\n", strerror(errno));
  			return false;
  		}
 +#ifndef _WIN32
 +		link_socket_setup(sockfd_);
 +#endif
++		conn_++;
  		gambatte_log(RETRO_LOG_INFO, "GameLink network server connected to client!\n");
  	}
  	return true;
-@@ -175,11 +282,43 @@
+@@ -175,12 +383,45 @@
  		}
  
  		memmove((char*)&server_addr.sin_addr.s_addr, (char*)server_hostname->h_addr, server_hostname->h_length);
@@ -251,9 +461,11 @@ handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
 +		}
 +#endif
  		sockfd_ = fd;
++		conn_++;
  		gambatte_log(RETRO_LOG_INFO, "GameLink network client connected to server!\n");
  	}
-@@ -204,7 +343,7 @@
+ 	return true;
+@@ -204,7 +445,7 @@
  #ifdef _WIN32
     if (::send(sockfd_, (char*) buffer, 2, 0) <= 0)
  #else
@@ -262,16 +474,18 @@ handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
  #endif
     {
  		gambatte_log(RETRO_LOG_ERROR, "Error writing to socket: %s\n", strerror(errno));
-@@ -216,7 +355,7 @@
+@@ -216,7 +457,9 @@
  #ifdef _WIN32
  	if (recv(sockfd_, (char*) buffer, 2, 0) <= 0) 
  #else
 -   if (read(sockfd_, buffer, 2) <= 0) 
-+   if (!link_read2(sockfd_, buffer)) 
++	/* The reply, past any HOLD and GO: a paused other one is waited for
++	 * in the frontend's pause, not read as a pulled cable */
++   if (!takeUnit(buffer)) 
  #endif
     {
  		gambatte_log(RETRO_LOG_ERROR, "Error reading from socket: %s\n", strerror(errno));
-@@ -256,13 +395,26 @@
+@@ -256,13 +499,26 @@
  
  	// No data available yet
  	if (bytes_avail < 2) {
@@ -299,7 +513,29 @@ handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
  #endif
     {
  		gambatte_log(RETRO_LOG_ERROR, "Error reading from socket: %s\n", strerror(errno));
-@@ -281,7 +433,7 @@
+@@ -271,6 +527,21 @@
+ 		return false;
+ 	}
+ 
++#ifndef _WIN32
++	/* HOLD: the other game paused, and this one waits for its GO here, in
++	 * its frontend's pause; GO: it goes on. Neither is a transfer. */
++	if (buffer[1] == LINK_UNIT_HOLD) {
++		if (!otherPaused()) {
++			close(sockfd_);
++			sockfd_ = -1;
++		}
++		return false;
++	}
++	if (buffer[1] == LINK_UNIT_GO) {
++		return false;
++	}
++#endif
++
+ //	slave_txn_cnt++;
+ 
+ 	in = buffer[0];
+@@ -281,7 +552,7 @@
     #ifdef _WIN32
        if (::send(sockfd_, (char*) buffer, 2, 0) <= 0)
     #else
@@ -310,28 +546,72 @@ handhelds on Wi-Fi need it (ZyperOS's Link Cable, src/link.h).
  		gambatte_log(RETRO_LOG_ERROR, "Error writing to socket: %s\n", strerror(errno));
 --- a/libgambatte/libretro/net_serial.h
 +++ b/libgambatte/libretro/net_serial.h
-@@ -36,6 +36,7 @@
+@@ -21,11 +21,21 @@
+ 		virtual bool check(unsigned char out, unsigned char& in, bool& fastCgb);
+ 		virtual unsigned char send(unsigned char data, bool fastCgb);
+ 
++		/* ZyperOS (mk/patches/gambatte-link.patch): this side's game
++		 * paused (true), or going on (false), told to the other one as
++		 * HOLD or GO when both know them (setPauseWord, the option
++		 * gambatte_gb_link_pause the launcher sets when the other
++		 * launcher's hello or welcome said so) */
++		void pause(bool paused);
++		void setPauseWord(bool on);
++
+ 	private:
+ 		bool startServerSocket();
+ 		bool startClientSocket();
+ 		bool acceptClient();
+ 		bool checkAndRestoreConnection(bool throttle);
++		bool takeUnit(unsigned char *unit);
++		bool otherPaused();
+ 
+ 		bool is_stopped_;
+ 		bool is_server_;
+@@ -36,6 +46,17 @@
  		int sockfd_;
  
  		clock_t lastConnectAttempt_;
 +		long long lastTryMs_;
++
++		bool pause_word_;      /* HOLD and GO may be said */
++		unsigned conn_;        /* this connection's number, from 1 */
++		unsigned held_conn_;   /* the one HOLD went on, GO owed; 0 none */
  };
  
++/* ZyperOS: the frontend holds the game while the other one's is paused
++ * (libretro.cpp, RETRO_ENVIRONMENT_ZYPEROS_LINK_HOLD): 1 once `fd` has
++ * something to read (GO, or the link's end), 0 when the frontend ends the
++ * game meanwhile, -1 when it cannot hold one (then the read waits) */
++int gambatte_link_hold_wait(int fd);
++
  #endif
---- a/libgambatte/libretro/libretro.cpp
-+++ b/libgambatte/libretro/libretro.cpp
-@@ -2860,6 +2860,14 @@
- void retro_unload_game()
- {
-    rom_loaded = false;
-+#ifdef HAVE_NETWORK
-+   /* The link ends with its game: a frontend that keeps the core loaded
-+    * between games (ZyperOS's Diatom) kept the socket open, and the other
-+    * handheld waited on it (mk/patches/gambatte-link.patch) */
-+   gb_net_serial.stop();
-+   gb.setSerialIO(NULL);
-+   gb_serialMode = SERIAL_NONE;
-+#endif
-    /* Clear per-game state so a subsequent retro_load_game with
-     * a different ROM doesn't see leftovers (palette autodetect
-     * keying off internal_game_name, frame-pacing ratio, cached
+--- a/libgambatte/src/gambatte-memory.cpp
++++ b/libgambatte/src/gambatte-memory.cpp
+@@ -181,8 +181,11 @@
+ 		if (intreq_.eventTime(intevent_serial) <= cc) {
+ #ifdef HAVE_NETWORK
+ 			bool fire = ((ioamhram_[0x102] & 0x80) == 0x80);
++			/* The bits still to come, the value's lowest serialCnt_
++			 * (ZyperOS, mk/patches/gambatte-link.patch: its top bits
++			 * again, after a read in the middle of the transfer) */
+ 			ioamhram_[0x101] = ((ioamhram_[0x101] << serialCnt_) |
+-					    (serialize_value_ >> (8 - serialCnt_))) & 0xFF;
++					    (((serialize_value_ << (8 - serialCnt_)) & 0xFF) >> (8 - serialCnt_))) & 0xFF;
+ #else
+          ioamhram_[0x101] = (((ioamhram_[0x101] + 1) << serialCnt_) - 1) & 0xFF;
+ #endif
+@@ -199,8 +202,12 @@
+ 			int const targetCnt = serialCntFrom(intreq_.eventTime(intevent_serial) - cc,
+ #ifdef HAVE_NETWORK
+ 			                                    serialize_is_fastcgb_);
++			/* The next bits of the value, after the 8 - serialCnt_ in
++			 * already. It shifted in the value's top bits at every read,
++			 * so a game that waits on SC read every byte as 0x00 or
++			 * 0xFF, its top bit eight times (ZyperOS, gambatte-link.patch) */
+ 			ioamhram_[0x101] = ((ioamhram_[0x101] << (serialCnt_ - targetCnt)) |
+-					    (serialize_value_ >> (8 - (serialCnt_ - targetCnt)))) & 0xFF;
++					    (((serialize_value_ << (8 - serialCnt_)) & 0xFF) >> (8 - (serialCnt_ - targetCnt)))) & 0xFF;
+ #else
+                                              ioamhram_[0x102] & isCgb() * 2);
+          ioamhram_[0x101] = (((ioamhram_[0x101] + 1) << (serialCnt_ - targetCnt)) - 1) & 0xFF;

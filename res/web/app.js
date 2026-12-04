@@ -91,9 +91,31 @@ for (const e of document.querySelectorAll('*')) {
  * /link.js says (hare_set_cable). Over the cable it was Wi-Fi File Transfer
  * too, beside a handheld that said USB File Transfer. A handheld that does
  * not answer it, or a computer serving res/web, leaves it unset: Wi-Fi's. */
-const pageName = window.ZYPEROS_LINK === 'usb' ? t('name.usb') : t('name.wifi');
-document.title = pageName;
-for (const e of document.querySelectorAll('.pagename')) e.textContent = pageName;
+function nameThePage() {
+	const name = window.ZYPEROS_LINK === 'usb' ? t('name.usb') : t('name.wifi');
+	document.title = name;
+	for (const e of document.querySelectorAll('.pagename')) e.textContent = name;
+}
+nameThePage();
+
+/* The page outlives the server it came from. The handheld closes File
+ * Transfer and opens it again, over the cable or over Wi-Fi, at the same
+ * address, and this page meets the new server without loading again: at
+ * the PIN screen, which its next question to the handheld brings back
+ * (showGate), or when the browser's Back brings the page back from its
+ * back/forward cache (pageshow).
+ * The link is asked again each time, as at load. Asked only at load, a tab
+ * opened during Wi-Fi File Transfer went on saying Wi-Fi File Transfer
+ * over the cable, beside a handheld that said USB File Transfer
+ * (1.1.1-rc.9, on a Pixel 2 and a Brick). */
+function askLink() {
+	const s = document.createElement('script');
+	s.src = '/link.js';
+	s.onload = () => { s.remove(); nameThePage(); };
+	s.onerror = () => s.remove();
+	document.head.append(s);
+}
+addEventListener('pageshow', (e) => { if (e.persisted) askLink(); });
 
 let cwd = '';                 /* the path the listing is showing */
 let entries = [];
@@ -188,13 +210,16 @@ function focusFirstEmpty() {
 
 /* `keep` is the first load's gate: it has been up since the page came, with
  * the cursor in it (autofocus), and digits typed before the handheld said
- * there was no session stay where they are. */
+ * there was no session stay where they are. Any other is a session that
+ * ended, which may be a File Transfer the handheld opened again over the
+ * other link: its name asked again (askLink). */
 function showGate(msg, keep) {
 	closeMenu(true);
 	closeDialog(null);
 	$('app').hidden = true;
 	$('gate').hidden = false;
 	if (!keep) {
+		askLink();
 		gateSay(msg || '', false);
 		boxes.forEach((b) => { b.value = ''; });
 		$('boxes').classList.remove('bad', 'busy');

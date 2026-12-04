@@ -9,67 +9,91 @@
 /* Each stick direction's calibration (T-68): a stick's two halves reach
  * different lengths on each unit (an R36S-V21, 2026-12-01: X -1304..1800,
  * RX -1800..1230 of -1800..1800 at the board's gain), so a game read the
- * short side as a part push. The joypad driver scales each direction by a
- * gain of its own (plastron's kernel patch 8-px2-joypad-stick-tuning, the
- * files abs_{x,y,rx,ry}_{neg,pos}_tuning), so every program reading the
- * pad gets what the driver gives: the calibration measures how far each
- * direction reaches at gain 100 and keeps that reach in the handheld's
- * database ("stick.x.neg"...), and the launcher writes the gains at each
- * start. Nothing stored, nothing written: the device tree's gains, as
- * before.
+ * short side as a part push. The calibration measures how far each
+ * direction reaches and keeps that reach in the handheld's database
+ * ("stick.x.neg"...); at each start the launcher gives each direction the
+ * gain that takes its reach to full scale to what reads the sticks, below
+ * every program, so every program reading the pad gets it. Nothing kept,
+ * nothing given: the reader's own, as before.
+ *
+ * What reads the sticks is the handheld's own: a stick reader
+ * (stickcal_gains, below), each in a file of its own,
+ * src/device/<name>_sticks.c, that its build names (src/device/build.h,
+ * `sticks`) and that answers plat_stick_gains. Nothing here or in the
+ * screen names one (make check-stickcal), so a handheld with sticks of
+ * another kind adds its file and nothing else.
  *
  * The screen that measures is src/stickcal_screen.h (DESIGN.md 11.74); the
  * measure itself, below, is plain C with no SDL, so tools/stickcal-check.c
  * drives it. */
 
 #define STICKCAL_DIRS 8
-#define STICKCAL_FULL 1800   /* the driver's full scale each way */
+/* Full scale each way, as every reader reports a stick: -1800..1800 */
+#define STICKCAL_FULL 1800
 /* Of a direction's furthest point, the share that meets full scale: a push
  * to the edge seldom comes back to the very furthest point measured, so
  * 2% of travel is kept spare, as muOS's joycal keeps (its 0.02 margin) */
 #define STICKCAL_KEEP 98
-/* The gain the driver takes when its device tree names none for a
- * direction (5-rocknix-joypad.patch, ADC_TUNING_DEFAULT) */
-#define STICKCAL_TREE_DEFAULT 180
+/* The gains a reader takes, percent */
+#define STICKCAL_GAIN_MAX 1000
+/* The scale taken for a direction whose reader says no gain (stickcal_begin) */
+#define STICKCAL_SCALE_DEFAULT 180
 
 /* Direction i (0..7): x neg, x pos, y neg, y pos, rx neg, rx pos, ry neg,
  * ry pos, as the input device reports them */
 const char *stickcal_name(int i);   /* "abs_x_neg" */
 const char *stickcal_key(int i);    /* "stick.x.neg" */
 
-/* The driver's gain, in percent, for a reach measured at gain 100: 0 when
- * it would fall outside the 1..1000 the driver takes */
+/* A handheld's stick reader, as the calibration drives it. A gain is
+ * percent of a read at the measure, one each direction in stickcal_name's
+ * order, 1 to STICKCAL_GAIN_MAX. A reader that learns a direction's reach
+ * as it goes, where it has no gain of its own, says minus the gain its reach
+ * so far comes to; given back below 0, the direction learns again. */
+typedef struct stickcal_gains {
+	/* Whether its sticks take gains now */
+	bool (*here)(void);
+	/* Every direction read for the measure: its distance from the middle as
+	 * the reader has it, unscaled, no clamp short of full scale; how many */
+	int  (*measure)(void);
+	/* The gains in force into g, 0 where one is not known; true when all
+	 * eight are */
+	bool (*read)(int g[STICKCAL_DIRS]);
+	/* g in force: 1 to STICKCAL_GAIN_MAX that gain, below 0 learned as it
+	 * goes where the reader learns, anything else left as it is; how many
+	 * directions took theirs */
+	int  (*write)(const int g[STICKCAL_DIRS]);
+	/* The reader's own, as before any calibration; how many directions */
+	int  (*own)(void);
+} stickcal_gains;
+
+/* This handheld's stick reader: its sticks file's (src/device/build.h,
+ * `sticks`), the host's its profile's (src/device/brick.c); NULL: no sticks
+ * to calibrate */
+const struct stickcal_gains *plat_stick_gains(void);   /* optional: NULL */
+
+/* The gain, in percent, that takes a reach measured at the measure to full
+ * scale at STICKCAL_KEEP of it: 0 when it would fall outside the 1..1000 a
+ * reader takes */
 int stickcal_gain(int reach);
 
-/* The folder holding the driver's files ("" when no joypad has them: no
- * sticks), found once */
-const char *stickcal_dir(void);
+/* Whether the sticks can be calibrated here: a reader whose sticks take
+ * gains now (plat_stick_tuning_here) */
+bool stickcal_here(void);
 
-/* The gains of the reaches d keeps, written into dir's files (NULL:
- * stickcal_dir()); how many were written */
-int stickcal_apply(db *d, const char *dir);
+/* The gains of the reaches d keeps, given to the reader; how many took
+ * theirs. A direction with none kept is left as it is; a measure the
+ * reader was left in ends. */
+int stickcal_apply(db *d);
 
-/* Every direction at gain 100, for the calibration to measure; how many
- * written */
-int stickcal_measure(const char *dir);
+/* Every direction read for the measure; how many */
+int stickcal_measure(void);
 
-/* The eight gains in dir's files now (NULL: stickcal_dir()), into g; true
- * when all eight were read. Taken before a measure, so a cancel puts back
- * exactly what was there. */
-bool stickcal_read(const char *dir, int g[STICKCAL_DIRS]);
+/* The gains in force now, into g; true when all eight are known. Taken
+ * before a measure, so a cancel puts back exactly what was there. */
+bool stickcal_read(int g[STICKCAL_DIRS]);
 
-/* g written into dir's files (NULL: stickcal_dir()); how many */
-int stickcal_write(const char *dir, const int g[STICKCAL_DIRS]);
-
-/* The gains the device tree gives, by reported direction, into g: the
- * joypad's of_node (dir/of_node, the driver's own link), its
- * abs_{x,y,rx,ry}-{p,n}-tuning each a big-endian u32, one it lacks the
- * driver's STICKCAL_TREE_DEFAULT. The driver reports an axis negated where
- * its invert-abs{x,y,rx,ry} is there, after the gain, so a reported
- * direction's gain is the tree's of the same side (n for negative) unless
- * that axis is inverted, then the other side's. False when dir has no
- * of_node. */
-bool stickcal_tree(const char *dir, int g[STICKCAL_DIRS]);
+/* g given to the reader (as stickcal_gains' write); how many took theirs */
+int stickcal_write(const int g[STICKCAL_DIRS]);
 
 /* Whether d keeps a calibration: any of the eight reaches */
 bool stickcal_kept(db *d);
@@ -78,9 +102,9 @@ bool stickcal_kept(db *d);
  * the right: rx..., ry...) kept in d */
 void stickcal_keep(db *d, int stick, const int reach[4]);
 
-/* Reset: the kept reaches deleted from d and the device tree's gains
- * written into dir's files (NULL: stickcal_dir()); how many written */
-int stickcal_reset(db *d, const char *dir);
+/* Reset: the kept reaches deleted from d and the reader's own put back; how
+ * many directions */
+int stickcal_reset(db *d);
 
 /* ---- the measure (my picks in the stick calibration lab, 2026-12-01) ------
  *
@@ -95,11 +119,11 @@ int stickcal_reset(db *d, const char *dir);
  * starts it again, a way that stops counting stops it; full, the stick is
  * done, and after the right one the measure is.
  *
- * The reads are at gain 100 (stickcal_measure), where the driver's clamp at
- * full scale hides no end; the rules above and the outline are on the
- * scale a game gets with the gains that were in force before (`scale`), so
- * the shape is what a game reads today. What is kept is each axis's
- * furthest each way at gain 100, from the driver's own middle. */
+ * The reads are the measure's (stickcal_measure), where no clamp at full
+ * scale hides an end; the rules above and the outline are on the scale a
+ * game gets with the gains that were in force before (`scale`), so the shape
+ * is what a game reads today. What is kept is each axis's furthest each way
+ * at the measure, from the reader's own middle. */
 
 #define STICKCAL_BINS        64     /* the outline: one furthest point a bin of angle */
 #define STICKCAL_WAYS        8
@@ -125,7 +149,7 @@ typedef struct {
 
 /* One stick's record */
 typedef struct {
-	int          lo[2], hi[2];          /* x and y's furthest each way, at gain 100 */
+	int          lo[2], hi[2];          /* x and y's furthest each way, at the measure */
 	float        bins[STICKCAL_BINS];   /* the outline: of full scale, today's */
 	stickcal_way way[STICKCAL_WAYS];    /* 0 right, then clockwise (y down) */
 	/* The last read past the outline's floor, for the bins a spin passes
@@ -161,11 +185,12 @@ typedef enum {
 	SC_EV_DONE      /* both done (reward): the caller keeps and applies */
 } sc_event;
 
-/* A new measure at `now`, with the gains a game had (scale, percent; NULL
- * or a gain of 0: the device tree's default) */
+/* A new measure at `now`, with the gains a game had (scale, percent, as
+ * stickcal_read gives them, a learned one's size; NULL or a gain of 0:
+ * STICKCAL_SCALE_DEFAULT) */
 void stickcal_begin(stickcal_run *r, const int scale[STICKCAL_DIRS], uint32_t now);
 
-/* One read of both sticks at gain 100 (x then y, each -1800..1800) at
+/* One read of both sticks at the measure (x then y, each -1800..1800) at
  * `now`: the measure's step, and what it did */
 sc_event stickcal_step(stickcal_run *r, const int left[2], const int right[2], uint32_t now);
 

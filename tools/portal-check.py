@@ -40,7 +40,10 @@ protocol. What it holds, each a thing I asked for on 2026-11-06:
   - the page named after its link, as the handheld's screen is: USB File
     Transfer over the cable and Wi-Fi File Transfer over Wi-Fi, in its tab,
     on the PIN screen and over the folders, and never a name the browser
-    kept from the other link
+    kept from the other link, nor one a tab kept open from the File
+    Transfer before: the PIN screen that comes back when the next one
+    opens at the same address, the page after its PIN, and a page the
+    browser brings back with Back are the new link's
   - the PIN screen (2026-11-19, an idea on the Discord): the first box has
     the cursor as the page comes up, before the handheld has answered, so
     the PIN can be typed straight away and what is typed stays; a digit
@@ -82,10 +85,13 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from types import SimpleNamespace
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -193,6 +199,71 @@ class Server:
         except BrokenPipeError:
             pass
         self.p.wait(timeout=10)
+
+
+class Relay:
+    """One address for the page across servers, as http://zyperos.local is
+    the page's address over either link: the handheld closes one File
+    Transfer and opens the next, a new server with a new PIN, at the same
+    address. Each connection goes on to the server of the moment (to)."""
+
+    def __init__(self):
+        self.listen = socket.socket()
+        self.listen.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.listen.bind(('127.0.0.1', 0))
+        self.listen.listen(16)
+        self.listen.settimeout(0.2)
+        self.origin = f'http://127.0.0.1:{self.listen.getsockname()[1]}'
+        self.port = None
+        self.closed = False
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def to(self, server):
+        self.port = int(server.origin.rsplit(':', 1)[1])
+        return server
+
+    def at(self, server):
+        """The server as the page reaches it: the relay's address, its PIN"""
+        return SimpleNamespace(origin=self.origin, pin=server.pin)
+
+    def accept(self):
+        while not self.closed:
+            try:
+                near, _ = self.listen.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            near.settimeout(None)
+            try:
+                far = socket.create_connection(('127.0.0.1', self.port))
+            except OSError:
+                near.close()
+                continue
+            for a, b in ((near, far), (far, near)):
+                threading.Thread(target=self.pipe, args=(a, b), daemon=True).start()
+
+    @staticmethod
+    def pipe(a, b):
+        """One way until either end closes, then both ends shut: a server
+        that stops closes the browser's connection, as the handheld's does"""
+        try:
+            while True:
+                data = a.recv(65536)
+                if not data:
+                    break
+                b.sendall(data)
+        except OSError:
+            pass
+        for s in (a, b):
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def close(self):
+        self.closed = True
+        self.listen.close()
 
 
 def fresh(page, url):
@@ -919,6 +990,49 @@ def main():
             check(signed_in(page, server) and page.js(f"{names}.every((n) => n === 'Wi-Fi File Transfer')"),
                   f"the page is Wi-Fi File Transfer: {page.js(names)}")
             server.stop()
+
+            print('one tab from one File Transfer to the next, over the other link:')
+            # A tab left open on the handheld's address meets the next File
+            # Transfer there: the page's next question is refused, the PIN
+            # screen comes back, and after the new PIN the page goes on
+            # without loading again. 1.1.1-rc.9 kept the first one's name
+            # through all of it: Wi-Fi File Transfer beside a handheld that
+            # said USB File Transfer, the cable's SSH line on the same page.
+            relay = Relay()
+            try:
+                server = relay.to(Server(card, web, 'update=off'))
+                check(signed_in(page, relay.at(server)) and
+                      page.js(f"{names}.every((n) => n === 'Wi-Fi File Transfer')"),
+                      f'the tab came up over Wi-Fi: {page.js(names)}')
+                for link, name in (('usb', 'USB File Transfer'), ('wifi', 'Wi-Fi File Transfer')):
+                    server.stop()
+                    server = relay.to(Server(card, web, *(['usb'] if link == 'usb' else []), 'update=off'))
+                    page.js("go('roms').catch(() => {}), true")
+                    gate = "!document.getElementById('gate').hidden"
+                    check(page.until(gate) and
+                          page.until(f"document.querySelector('#gate .pagename').textContent === {json.dumps(name)}", 5),
+                          f'the next File Transfer over {link}: the PIN screen is {name}: {page.js(names)}')
+                    page.js(f"sendPin({json.dumps(server.pin)})")
+                    check(page.until("!document.getElementById('app').hidden && "
+                                     "document.querySelectorAll('#list li').length > 0") and
+                          page.until(f"{names}.every((n) => n === {json.dumps(name)})", 5),
+                          f'past its PIN, the tab is {name}: {page.js(names)}')
+                # The page left for another one, the handheld's File Transfer
+                # changed meanwhile, then Back: the browser brings the page
+                # back as it was (its back/forward cache), not loaded again
+                page.js("window.__kept = true")
+                page.dt.call('Page.navigate', url='about:blank')
+                page.until("location.href === 'about:blank'")
+                server.stop()
+                server = relay.to(Server(card, web, 'usb', 'update=off'))
+                page.js('history.back(), true')
+                back = page.until("location.href.startsWith('http') && document.readyState === 'complete'")
+                check(back and page.until(f"{names}.every((n) => n === 'USB File Transfer')", 5),
+                      f"back to the page ({'kept' if back and page.js('window.__kept === true') else 'loaded again'}), "
+                      f'the tab is USB File Transfer: {page.js(names)}')
+                server.stop()
+            finally:
+                relay.close()
 
             print('the PIN screen: the cursor in the first box from the start:')
             server = Server(card, web, 'update=off')

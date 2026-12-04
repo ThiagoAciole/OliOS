@@ -178,6 +178,13 @@ static bool bind_core(diatom_core *c)
 			memcpy(&c->cheat_set, &s, sizeof s);
 		}
 	}
+	/* Gambatte's alone, ZyperOS's patch (mk/patches/gambatte-link.patch):
+	 * a menu on one linked handheld pauses both games */
+	{
+		void *p = dlsym(c->handle, "retro_zyperos_link_pause");
+
+		if (p) memcpy(&c->link_pause, &p, sizeof p);
+	}
 
 	return true;
 }

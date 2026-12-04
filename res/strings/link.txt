@@ -173,7 +173,7 @@ ja = %s と通信中
 it = Collegato a %s
 
 [link.pause_line]
-note = Under link.linked_with: the two games run in step, so while one handheld's menu is open the other's game stands still at its next link transfer (for ten seconds at most, then that transfer is given up).
+note = Under link.linked_with: the two games run in step, so while one handheld's menu is open the other's game is paused too, and goes on when the menu closes (link.held over it meanwhile).
 en = While a menu is open on one, the other one waits.
 zh-Hans = 一台打开菜单时，另一台会等待。
 es = Mientras uno tiene el menú abierto, el otro espera.
@@ -182,6 +182,28 @@ fr = Pendant qu'un menu est ouvert sur l'un, l'autre attend.
 de = Ist auf einem das Menü offen, wartet der andere.
 ja = 片方でメニューを開いている間、もう片方は待機します。
 it = Mentre su uno è aperto il menu, l'altro aspetta.
+
+[link.held]
+note = The large line over this handheld's paused game while the other handheld's menu is open: a menu on one pauses both games, %s the other handheld's name "Pixel 2 7F2A". No full stop.
+en = %s paused its game
+zh-Hans = %s 暂停了游戏
+es = %s pausó su juego
+pt-BR = %s pausou o jogo
+fr = %s a mis son jeu en pause
+de = %s hat sein Spiel pausiert
+ja = %s がゲームを一時停止しました
+it = %s ha messo in pausa il suo gioco
+
+[link.held_line]
+note = Under link.held: this game goes on by itself as soon as the other one's does; meanwhile X quits it, as the key hint under it says.
+en = This game goes on when that one does.
+zh-Hans = 对方继续时，这个游戏也会继续。
+es = Este juego sigue cuando siga el otro.
+pt-BR = Este jogo continua quando o outro continuar.
+fr = Ce jeu reprend quand l'autre reprend.
+de = Dieses Spiel geht weiter, sobald das andere weitergeht.
+ja = 相手が再開すると、このゲームも再開します。
+it = Questo gioco riprende quando riprende l'altro.
 
 [link.value_waiting]
 note = A value, begun with a capital: the Link Cable row's while this handheld hosts and the other has not joined.
