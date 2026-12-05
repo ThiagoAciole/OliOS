@@ -1,0 +1,80 @@
+# The checks that fail on CI's macOS parts, on one runner each: one at a time
+# with nothing beside them, and in the usual mix (beside check-i18n-shots,
+# three at a time). And check-stickcal-sppad on Linux, many times over.
+name: Timing probe
+on:
+  push:
+    branches: [ci-timing-probe]
+
+permissions:
+  contents: read
+
+env:
+  TIMED: check-diatom check-loadstate check-menukeys check-mp4quit check-tour-chords check-usbhang check-xferopen check-shelfkeys
+
+jobs:
+  alone:
+    name: alone ${{ matrix.round }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install sdl2 sdl2_image sdl2_ttf xz
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - name: the runner
+        run: sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string; uptime
+      - run: make check-prep
+      - name: one at a time
+        run: python3 tools/check-run.py -j 1 $TIMED
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alone-${{ matrix.round }}
+          path: build-native/check-logs/
+
+  mix:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install sdl2 sdl2_image sdl2_ttf xz
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - name: the runner
+        run: sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string; uptime
+      - run: make check-prep
+      - name: three at a time, beside check-i18n-shots's first part
+        env:
+          CHECK_SHARD: 1/4
+        run: python3 tools/check-run.py -j 3 check-i18n-shots $TIMED
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mix
+          path: build-native/check-logs/
+
+  stickcal-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsqlite3-dev
+      - name: check-stickcal-sppad, 60 times
+        run: |
+          make build-native/stickcal-sppad-check
+          fails=0
+          for i in $(seq 1 60); do
+            ./build-native/stickcal-sppad-check > out.txt 2>&1 || { fails=$((fails + 1)); grep -m1 FAIL out.txt; }
+          done
+          echo "stickcal-sppad: $fails of 60 failed"
