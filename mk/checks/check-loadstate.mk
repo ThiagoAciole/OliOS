@@ -1,4 +1,7 @@
 CHECKS += check-loadstate
+# Timed (CHECKS_TIMED): the picture on the panel by the hold, 500 ms and a
+# frame after the load starts
+CHECKS_TIMED += check-loadstate
 #| A game's loading picture (DESIGN.md 11.73), the launcher and Diatom together: the real launcher
 #| in desk mode's dummy window with Diatom's desktop build and its stub core as the NES's, as the
 #| Pixel 2 and as the Brick. A 2 s load asks for its picture as it starts, the launcher draws and

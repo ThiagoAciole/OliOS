@@ -99,6 +99,11 @@ void hover_sweep_list(app *a, const char *page, const char *label, const ds_hove
 	printf("hover: %s\t%s\t%d\t%ld\t%s\t%.2f\t%.2f\n", page, label ? label : "", shown, written() - w0,
 	       before.n == after.n && !memcmp(before.value, after.value, sizeof before.value) ? "same" : "changed",
 	       worst, frame);
+	/* What read otherwise, so a failure says which row and how */
+	for (int i = 0; i < before.n || i < after.n; i++)
+		if (i >= before.n || i >= after.n || strcmp(before.value[i], after.value[i]))
+			printf("hover-row: %s\t%s\t%d\t%s\t%s\n", page, label ? label : "", i,
+			       i < before.n ? before.value[i] : "(none)", i < after.n ? after.value[i] : "(none)");
 	fflush(stdout);
 }
 

@@ -8,7 +8,9 @@
 
 Each check registers itself in mk/checks/NAME.mk, which the Makefile
 includes: `CHECKS += NAME`, `CHECKS_LINUX_SKIP += NAME` while it does not
-pass on Linux yet (CI's check-linux job leaves those out), and its row of
+pass on Linux yet (CI's check-linux job leaves those out), `CHECKS_TIMED +=
+NAME` when it holds the launcher to real time (CI's macOS job leaves those
+out, CHECK_NO_TIMED: so never both, or no CI job runs it), and its row of
 the table as comment lines that start `#|`, joined with spaces. Its rule can
 stay in the Makefile beside the ones like it, or sit in the file too.
 
@@ -49,6 +51,11 @@ def fragments():
             bad.append(f'{f.relative_to(ROOT)} adds {adds or "nothing"} to CHECKS, not its own name {f.stem}')
         if skips not in ([], [f.stem]):
             bad.append(f'{f.relative_to(ROOT)} adds {skips} to CHECKS_LINUX_SKIP, not its own name')
+        timed = re.findall(r'^CHECKS_TIMED\s*\+=\s*(.*?)\s*$', text, re.M)
+        if timed not in ([], [f.stem]):
+            bad.append(f'{f.relative_to(ROOT)} adds {timed} to CHECKS_TIMED, not its own name')
+        if skips and timed:
+            bad.append(f'{f.relative_to(ROOT)} is in CHECKS_LINUX_SKIP and CHECKS_TIMED: no CI job would run it')
         if not row:
             bad.append(f'{f.relative_to(ROOT)} has no row for docs/building.md (#| lines)')
         got.append((f.stem, bool(skips), row, bad))

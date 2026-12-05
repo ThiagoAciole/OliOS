@@ -31,6 +31,12 @@ STUB = sys.argv[2] if len(sys.argv) > 2 else f"{ROOT}/build/desktop/stubcore.so"
 if not (os.path.exists(BIN) and os.path.exists(STUB)):
     print("skipped: no build/desktop/diatom and stubcore.so (make; make stub)")
     sys.exit(0)
+# Timed throughout (the request by 150 ms, nothing before the hold, the first
+# frame within two frames of it): left out where the clock cannot keep that,
+# as the launcher's make check leaves its CHECKS_TIMED (CHECK_NO_TIMED)
+if os.environ.get("CHECK_NO_TIMED"):
+    print("skipped: CHECK_NO_TIMED, the loading picture's times need a clock that keeps 10 ms")
+    sys.exit(0)
 
 TMP = tempfile.mkdtemp(prefix="diatom-loading-")
 W, H = 640, 480

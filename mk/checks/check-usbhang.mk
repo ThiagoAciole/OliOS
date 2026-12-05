@@ -1,4 +1,7 @@
 CHECKS += check-usbhang
+# Timed (CHECKS_TIMED): the watchdog's 20 ms looks counted over 700 ms and
+# 1.1 s, a hung write's 2 s and no more
+CHECKS_TIMED += check-usbhang
 #| the launcher never stops on the USB controller (src/hwput.h): a write that hangs costs 2 s, said
 #| before and when late, its child reaped; File Transfer's fresh link only when the link needs it
 #| (src/cablefresh.h); the kept log lines in the kernel's log, synced (src/klog.h); the watchdog

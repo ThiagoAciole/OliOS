@@ -1,7 +1,6 @@
-# Why a 20 ms sleep takes 70 to 100 ms on the macOS runner: the runner's load
-# against the process's own timer policy (latency tier, timer coalescing).
-# The sleep measured plainly and under taskpolicy's latency tier 0, and the
-# two checks that failed alone (usbhang, loadstate), three times each way.
+# Where check-mp4quit and check-hover-sweep fail on the runners and not on a
+# Mac: each run 15 times beside check-i18n-shots, on macOS and on Linux, the
+# failing walks' shots and logs kept as the artifact (.github/probe3.sh).
 name: Timing probe
 on:
   push:
@@ -11,59 +10,44 @@ permissions:
   contents: read
 
 jobs:
-  timers:
+  walks-mac:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
-      - name: the runner at the start
-        run: |
-          uptime
-          ps -Ao pcpu,pri,user,comm -r | head -12
-          sudo launchctl procinfo $$ 2>&1 | grep -i -E 'role|spawn type|qos|tier|background|darwin|throttl' | head -20
-          for p in $(sudo launchctl list | awk '/actions|runner/ {print $3}'); do echo "== $p"; sudo launchctl print "gui/$(id -u)/$p" 2>/dev/null | grep -i -E 'type|role|path|nice' | head -8; sudo launchctl print "system/$p" 2>/dev/null | grep -i -E 'type|role|path|nice' | head -8; done
-          ls /Library/LaunchAgents /Library/LaunchDaemons ~/Library/LaunchAgents 2>/dev/null | grep -i -E 'runner|actions' || true
-          for f in /Library/LaunchAgents/*runner* /Library/LaunchDaemons/*runner* ~/Library/LaunchAgents/*runner* /Library/LaunchAgents/*actions* /Library/LaunchDaemons/*actions*; do [ -f "$f" ] && { echo "== $f"; plutil -p "$f" | grep -i -E 'ProcessType|Nice|LowPriority|Program'; }; done; true
-      - name: a 20 ms sleep, 200 times
-        run: |
-          cat > nap.c << 'C'
-          #include <stdio.h>
-          #include <stdlib.h>
-          #include <time.h>
-          static int cmp(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }
-          int main(int argc, char **argv) {
-          	double d[200]; struct timespec t = { 0, 20000000L }, a, b;
-          	for (int i = 0; i < 200; i++) {
-          		clock_gettime(CLOCK_MONOTONIC, &a); nanosleep(&t, NULL); clock_gettime(CLOCK_MONOTONIC, &b);
-          		d[i] = (b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6;
-          	}
-          	qsort(d, 200, sizeof *d, cmp);
-          	printf("%-28s median %6.1f  p90 %6.1f  max %6.1f ms\n", argc > 1 ? argv[1] : "", d[100], d[180], d[199]);
-          	return 0;
-          }
-          C
-          cc -O2 -o nap nap.c
-          ./nap plain
-          taskpolicy -l 0 ./nap 'latency tier 0'
-          taskpolicy -l 0 -t 0 ./nap 'latency+throughput tier 0'
-          taskpolicy -b ./nap 'background (-b)'
-          ( yes > /dev/null & yes > /dev/null & yes > /dev/null & sleep 1; ./nap 'plain, 3 busy loops beside'; taskpolicy -l 0 ./nap 'tier 0, 3 busy loops beside'; kill %1 %2 %3 )
-          uptime
       - run: brew install sdl2 sdl2_image sdl2_ttf xz
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install Pillow
-      - run: make check-prep
-      - name: the two checks that failed alone, plain and at latency tier 0
+      - run: make native
+      - name: mp4quit and hover-sweep, 15 times each, beside check-i18n-shots
+        run: sh .github/probe3.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walks-mac
+          path: probe-out/
+
+  walks-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - name: SDL2, SQLite, xz, ALSA, curl and OpenSSL
         run: |
-          uptime
-          ./nap 'plain, before the checks'
-          for r in 1 2 3; do
-            for c in check-usbhang check-loadstate; do
-              make $c > out.txt 2>&1 && echo "plain  $c ok" || { echo "plain  $c FAIL"; grep -m3 FAIL out.txt; }
-              taskpolicy -l 0 make $c > out.txt 2>&1 && echo "tier0  $c ok" || { echo "tier0  $c FAIL"; grep -m3 FAIL out.txt; }
-            done
-          done
-          uptime
-          ./nap 'plain, after the checks'
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev \
+            libsqlite3-dev liblzma-dev zlib1g-dev libasound2-dev libcurl4-openssl-dev libssl-dev
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - run: make native
+      - name: mp4quit and hover-sweep, 15 times each, beside check-i18n-shots
+        run: sh .github/probe3.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walks-linux
+          path: probe-out/

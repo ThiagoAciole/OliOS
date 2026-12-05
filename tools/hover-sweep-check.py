@@ -112,7 +112,9 @@ def main():
                 fails.append("%s: %s > %s wrote %s database row(s) while its cursor showed" %
                              (name, page, label, written))
             if same != "same":
-                fails.append("%s: %s > %s left its page reading otherwise" % (name, page, label))
+                rows = ["      row %s: %r, then %r" % tuple(x.split("\t")[2:5]) for x in r.stdout.splitlines()
+                        if x.startswith("hover-row: %s\t%s\t" % (page, label))]
+                fails.append("%s: %s > %s left its page reading otherwise\n%s" % (name, page, label, "\n".join(rows)))
             if int(shown) <= 0:
                 fails.append("%s: %s > %s showed nothing" % (name, page, label))
         for page, label in sorted(want - seen):

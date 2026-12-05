@@ -313,16 +313,20 @@ static void zone_list_screen(app *a)
 	if (z.pick >= 0) zone_choose(a, clock_zone_list_choice(z.pick));
 }
 
-static int clock_build(void *ctx, menu_row *rows, int max, const char **heading)
+/* The page's rows as they read at `t` */
+static int clock_rows_at(clock_ui *c, time_t t, menu_row *rows, int max)
 {
-	clock_ui *c = ctx;
 	char id[64], found[64];
 
-	*heading = T(S_DATETIME_TITLE);
 	db_get_str(db_lib(), "timezone", id, sizeof id, "America/New_York");
 	db_get_str(db_lib(), AUTOZONE_FOUND_KEY, found, sizeof found, "");
-	return clock_page_rows(c, time(NULL), id, zone_auto_on(), found, plat_has_wifi(),
-	                       rows, max);
+	return clock_page_rows(c, t, id, zone_auto_on(), found, plat_has_wifi(), rows, max);
+}
+
+static int clock_build(void *ctx, menu_row *rows, int max, const char **heading)
+{
+	*heading = T(S_DATETIME_TITLE);
+	return clock_rows_at(ctx, time(NULL), rows, max);
 }
 
 static menu_result clock_key(app *a, void *ctx, in_button key, int sel)
@@ -365,15 +369,18 @@ void clock_screen(app *a)
 }
 
 /* Time Zone's list through what its cursor shows (src/hover_sweep.h): the
- * Date & Time page read before and after */
+ * Date & Time page read before and after, both at the sweep's first second
+ * (`ctx`). Read at the clock's own time, its Time row read otherwise after a
+ * sweep that ran past the end of a minute, with nothing changed. A zone not
+ * put back still reads otherwise: the same second is another time of day
+ * there. */
 static int sweep_clock(app *a, void *ctx, menu_row *rows, int max, const menu_choice **choices)
 {
 	static clock_ui c;
-	const char *h;
 
-	(void)a; (void)ctx;
+	(void)a;
 	*choices = NULL;
-	return clock_build(&c, rows, max, &h);
+	return clock_rows_at(&c, *(const time_t *)ctx, rows, max);
 }
 
 void clock_hover_sweep(app *a)
@@ -381,6 +388,7 @@ void clock_hover_sweep(app *a)
 	zone_list_ui z;
 	menu_row rows[CLOCK_ZONE_LIST_MAX];
 	char id[64], found[64];
+	time_t at = time(NULL);
 	int n;
 
 	memset(&z, 0, sizeof z);
@@ -389,5 +397,5 @@ void clock_hover_sweep(app *a)
 	snprintf(g_zone_kept, sizeof g_zone_kept, "%s", id);
 	n = zone_list_rows(&z, id, zone_auto_on(), found, rows, CLOCK_ZONE_LIST_MAX);
 	hover_sweep_list(a, "datetime", T(S_CLOCK_TIME_ZONE), &ZONE_HOVER, clock_zone_list_on(id, zone_auto_on()), n,
-	                 sweep_clock, NULL);
+	                 sweep_clock, &at);
 }

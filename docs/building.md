@@ -75,6 +75,12 @@ runs, each part with English on the handhelds it has, and the first with
 English on both for the strings no shot draws). One runner took 32 to 39 minutes, 26 of them `check-i18n-shots`.
 After a check is added or gets much slower, write the table again from a
 green run: `gh run view RUN --log | python3 tools/check-run.py --times-from -`.
+The four parts run without the checks that hold the launcher to real time
+(`CHECKS_TIMED`, with `CHECK_NO_TIMED=1`; Diatom's `test/loading.py` skips
+itself and says so): GitHub's macOS runner is a virtual machine that wakes a
+20 ms sleep 50 to 180 ms late, quiet or busy, at any timer priority
+(2026-12-05), and those checks failed there on nearly every run. The Linux
+job runs them, and `make check` on a Mac runs everything.
 
 On a fresh Ubuntu 24.04 machine (a container, a VM, a cloud workspace),
 `tools/ubuntu-setup.sh` installs what CI's Linux jobs install, with the
@@ -91,7 +97,9 @@ handheld stay on the Mac.
 
 Each check registers itself in a file of its own, `mk/checks/NAME.mk`:
 `CHECKS += NAME`, `CHECKS_LINUX_SKIP += NAME` while it does not pass on
-Linux yet (CI's check-linux job, `make check-linux`, leaves those out), and
+Linux yet (CI's check-linux job, `make check-linux`, leaves those out),
+`CHECKS_TIMED += NAME` when it holds the launcher to real time (CI's macOS
+parts leave those out; never both, or no CI job runs it), and
 its row of the table below as lines that start `#|`. `make building-doc`
 writes the table from those files, in the names' order, and
 `check-building-doc` fails while it is not current, or a check has no rule.

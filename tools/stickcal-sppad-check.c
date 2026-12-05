@@ -62,6 +62,18 @@ static char sock[160];
 static volatile int serving = 1, answering = 1;
 static volatile unsigned allowed;   /* the user whose commands are taken */
 
+/* The user whose commands are taken from now: changed under `lock`, which
+ * the stand-in holds for a whole sp_serve call. That call takes `allowed`
+ * once and goes on accepting while peers come, so a change made outside it
+ * reached a peer that came in the same call too late, and that peer was
+ * closed as another user's */
+static void allow(unsigned uid)
+{
+	pthread_mutex_lock(&lock);
+	allowed = uid;
+	pthread_mutex_unlock(&lock);
+}
+
 /* The stand-in sppad: tools/sppad.c's loop, sppad's own sp_serve on the
  * check's socket; while not answering, nobody is taken */
 static void *serve(void *fdp)
@@ -209,10 +221,10 @@ int main(void)
 	CHECK(stickcal_here(), "sppad there, and the sticks not said calibrated here");
 
 	/* A peer of another user: closed unanswered, its command not done */
-	allowed = (unsigned)geteuid() + 1;
+	allow((unsigned)geteuid() + 1);
 	CHECK(stickcal_measure() == 0 && !stickcal_read(g), "another user's peer answered");
 	CHECK(!ax[0].measure && !ax[3].measure, "another user's command done");
-	allowed = (unsigned)geteuid();
+	allow((unsigned)geteuid());
 
 	/* Before any calibration: learning, each way read as minus the gain its
 	 * first reach comes to */

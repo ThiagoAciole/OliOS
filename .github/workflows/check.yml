@@ -44,7 +44,14 @@ jobs:
       - name: Pillow for the image checks
         run: python -m pip install Pillow
 
+      # Without the checks that hold the launcher to real time (CHECKS_TIMED):
+      # this runner is a virtual machine whose 20 ms sleep wakes 50 to 180 ms
+      # late, quiet or busy, at any timer priority (2026-12-05: a 20 ms
+      # nanosleep 200 times, median 54 to 100 ms; taskpolicy -l 0 the same).
+      # They failed here on nearly every run and pass in check-linux below.
       - name: make check, part ${{ matrix.shard }} of 4
+        env:
+          CHECK_NO_TIMED: 1
         run: make check CHECK_SHARD=${{ matrix.shard }}/4
 
       - name: Keep the logs
