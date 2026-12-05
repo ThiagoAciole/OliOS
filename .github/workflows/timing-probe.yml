@@ -1,6 +1,7 @@
-# The checks that fail on CI's macOS parts, on one runner each: one at a time
-# with nothing beside them, and in the usual mix (beside check-i18n-shots,
-# three at a time). And check-stickcal-sppad on Linux, many times over.
+# Why a 20 ms sleep takes 70 to 100 ms on the macOS runner: the runner's load
+# against the process's own timer policy (latency tier, timer coalescing).
+# The sleep measured plainly and under taskpolicy's latency tier 0, and the
+# two checks that failed alone (usbhang, loadstate), three times each way.
 name: Timing probe
 on:
   push:
@@ -9,72 +10,60 @@ on:
 permissions:
   contents: read
 
-env:
-  TIMED: check-diatom check-loadstate check-menukeys check-mp4quit check-tour-chords check-usbhang check-xferopen check-shelfkeys
-
 jobs:
-  alone:
-    name: alone ${{ matrix.round }}
+  timers:
     runs-on: macos-15
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        round: [1, 2]
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: brew install sdl2 sdl2_image sdl2_ttf xz
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install Pillow
-      - name: the runner
-        run: sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string; uptime
-      - run: make check-prep
-      - name: one at a time
-        run: python3 tools/check-run.py -j 1 $TIMED
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: alone-${{ matrix.round }}
-          path: build-native/check-logs/
-
-  mix:
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - run: brew install sdl2 sdl2_image sdl2_ttf xz
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install Pillow
-      - name: the runner
-        run: sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string; uptime
-      - run: make check-prep
-      - name: three at a time, beside check-i18n-shots's first part
-        env:
-          CHECK_SHARD: 1/4
-        run: python3 tools/check-run.py -j 3 check-i18n-shots $TIMED
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mix
-          path: build-native/check-logs/
-
-  stickcal-linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libsqlite3-dev
-      - name: check-stickcal-sppad, 60 times
+      - name: the runner at the start
         run: |
-          make build-native/stickcal-sppad-check
-          fails=0
-          for i in $(seq 1 60); do
-            ./build-native/stickcal-sppad-check > out.txt 2>&1 || { fails=$((fails + 1)); grep -m1 FAIL out.txt; }
+          uptime
+          ps -Ao pcpu,pri,user,comm -r | head -12
+          sudo launchctl procinfo $$ 2>&1 | grep -i -E 'role|spawn type|qos|tier|background|darwin|throttl' | head -20
+          for p in $(sudo launchctl list | awk '/actions|runner/ {print $3}'); do echo "== $p"; sudo launchctl print "gui/$(id -u)/$p" 2>/dev/null | grep -i -E 'type|role|path|nice' | head -8; sudo launchctl print "system/$p" 2>/dev/null | grep -i -E 'type|role|path|nice' | head -8; done
+          ls /Library/LaunchAgents /Library/LaunchDaemons ~/Library/LaunchAgents 2>/dev/null | grep -i -E 'runner|actions' || true
+          for f in /Library/LaunchAgents/*runner* /Library/LaunchDaemons/*runner* ~/Library/LaunchAgents/*runner* /Library/LaunchAgents/*actions* /Library/LaunchDaemons/*actions*; do [ -f "$f" ] && { echo "== $f"; plutil -p "$f" | grep -i -E 'ProcessType|Nice|LowPriority|Program'; }; done; true
+      - name: a 20 ms sleep, 200 times
+        run: |
+          cat > nap.c << 'C'
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <time.h>
+          static int cmp(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }
+          int main(int argc, char **argv) {
+          	double d[200]; struct timespec t = { 0, 20000000L }, a, b;
+          	for (int i = 0; i < 200; i++) {
+          		clock_gettime(CLOCK_MONOTONIC, &a); nanosleep(&t, NULL); clock_gettime(CLOCK_MONOTONIC, &b);
+          		d[i] = (b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6;
+          	}
+          	qsort(d, 200, sizeof *d, cmp);
+          	printf("%-28s median %6.1f  p90 %6.1f  max %6.1f ms\n", argc > 1 ? argv[1] : "", d[100], d[180], d[199]);
+          	return 0;
+          }
+          C
+          cc -O2 -o nap nap.c
+          ./nap plain
+          taskpolicy -l 0 ./nap 'latency tier 0'
+          taskpolicy -l 0 -t 0 ./nap 'latency+throughput tier 0'
+          taskpolicy -b ./nap 'background (-b)'
+          ( yes > /dev/null & yes > /dev/null & yes > /dev/null & sleep 1; ./nap 'plain, 3 busy loops beside'; taskpolicy -l 0 ./nap 'tier 0, 3 busy loops beside'; kill %1 %2 %3 )
+          uptime
+      - run: brew install sdl2 sdl2_image sdl2_ttf xz
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - run: make check-prep
+      - name: the two checks that failed alone, plain and at latency tier 0
+        run: |
+          uptime
+          ./nap 'plain, before the checks'
+          for r in 1 2 3; do
+            for c in check-usbhang check-loadstate; do
+              make $c > out.txt 2>&1 && echo "plain  $c ok" || { echo "plain  $c FAIL"; grep -m3 FAIL out.txt; }
+              taskpolicy -l 0 make $c > out.txt 2>&1 && echo "tier0  $c ok" || { echo "tier0  $c FAIL"; grep -m3 FAIL out.txt; }
+            done
           done
-          echo "stickcal-sppad: $fails of 60 failed"
+          uptime
+          ./nap 'plain, after the checks'
