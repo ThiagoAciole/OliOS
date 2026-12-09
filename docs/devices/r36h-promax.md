@@ -43,9 +43,16 @@ R36H Pro Max** (`HL-R45H-V22`, 2026-03-09).
 > `wear2` and `wear3`. On the boot partition (`R36SBOOT`, `/dev/mmcblk0p1`),
 > `boot.scr` loads the A/B slot kernel from **`/a/Image`** (not `/Image`).
 
-> **PortMaster architecture note:** OliOS / ZyperOS is pure 64-bit `aarch64`
-> (`DEVICE_HAS_ARMHF="N"`, no `/lib/ld-linux-armhf.so.3`). Only 64-bit `aarch64`
-> ports are supported; 32-bit `armhf`-only ports will not run.
+> **PortMaster 32-bit (`armhf`) multilib support:** The Linux 7.1.2 kernel
+> already enables `CONFIG_COMPAT=y` and `CONFIG_COMPAT_BINFMT_ELF=y`. OliOS
+> adds a Debian 12 (`bookworm`, classic 32-bit `time_t` ABI — avoiding Debian
+> 13 `t64` ABI breaks) `armhf` multilib layer (`/lib/ld-linux-armhf.so.3`,
+> `/usr/lib/arm-linux-gnueabihf/`, `/usr/lib32` symlink, Mesa Panfrost 32-bit
+> DRI + GLVND `50_mesa.json`, ALSA, OpenAL, and cross-compiled SDL 2.32.10
+> `armhf` with ZyperOS's evdev/KMSDRM patches) via
+> `plastron/scripts/armhf-multilib/`, and auto-enables `DEVICE_HAS_ARMHF="Y"`
+> in `res/portmaster/control.txt` when `/lib/ld-linux-armhf.so.3` is present.
+> Both 64-bit (`aarch64`) and 32-bit (`armhf`) PortMaster ports work natively.
 
 ### 2. Device Tree Overlay (`plastron/buildroot/board/r36s/overlays/panel-r45hv22.dts`)
 Activated by `zy_panel=r45hv22` in `R36SBOOT/r36s-boot.txt`:
