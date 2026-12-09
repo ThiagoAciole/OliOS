@@ -27,7 +27,7 @@ static const dev_code R36S_KEYS[] = {
 	{ EVC_BTN_NORTH,      IN_X },      { EVC_BTN_WEST,       IN_Y },
 	{ EVC_BTN_TL,         IN_L1 },     { EVC_BTN_TR,         IN_R1 },
 	{ EVC_BTN_TL2,        IN_L2 },     { EVC_BTN_TR2,        IN_R2 },
-	{ EVC_BTN_THUMBL,     IN_L3 },     { EVC_BTN_THUMBR,     IN_R3 },
+	{ EVC_BTN_THUMBL,     IN_MENU },   { EVC_BTN_THUMBR,     IN_R3 },
 	{ EVC_BTN_SELECT,     IN_SELECT }, { EVC_BTN_START,      IN_START },
 	{ EVC_BTN_MODE,       IN_MENU },
 	{ EVC_KEY_VOLUMEUP,   IN_VOLUP },  { EVC_KEY_VOLUMEDOWN, IN_VOLDN },

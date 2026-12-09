@@ -1,0 +1,51 @@
+From: Arch R <https://github.com/archr-linux/Arch-R>
+Subject: [PATCH] drm/bridge: synopsys/dw-mipi-dsi: optional init without cmd-mode reset
+
+Some 1024x768 MIPI-DSI panels on RK3326 handhelds (HL-R45H-V22 / R46H, init
+ee01 ea07 eb12) stay black or white when dw-mipi-dsi resets the controller
+into command mode before panel prepare(). Opt in per panel via
+"archr,init-in-video-mode".
+---
+ drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c | 16 +++++++++++++++-
+ 1 file changed, 15 insertions(+), 1 deletion(-)
+
+--- a/drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c
++++ b/drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c
+@@ -255,6 +255,14 @@ struct dw_mipi_dsi {
+ 	u32 lanes;
+ 	u32 format;
+ 	unsigned long mode_flags;
++	/*
++	 * Send the panel's init sequence without first resetting the
++	 * controller into command mode (no high-speed clock request on the
++	 * clock lane): some 1024x768 panels on RK3326 handhelds (R45H/R46H)
++	 * stay white or black otherwise. Set by "archr,init-in-video-mode"
++	 * on the panel node.
++	 */
++	bool init_keep_mode;
+ 
+ #ifdef CONFIG_DEBUG_FS
+ 	struct dentry *debugfs;
+@@ -332,6 +340,10 @@ static int dw_mipi_dsi_host_attach(struct mipi_dsi_host *host,
+ 	dsi->channel = device->channel;
+ 	dsi->format = device->format;
+ 	dsi->mode_flags = device->mode_flags;
++	dsi->init_keep_mode = of_property_read_bool(device->dev.of_node,
++						    "archr,init-in-video-mode");
++	if (dsi->init_keep_mode)
++		dev_info(dsi->dev, "archr,init-in-video-mode enabled\n");
+ 
+ 	bridge = devm_drm_of_get_bridge(dsi->dev, dsi->dev->of_node, 1, 0);
+ 	if (IS_ERR(bridge))
+@@ -1020,7 +1032,10 @@ static void dw_mipi_dsi_mode_set(struct dw_mipi_dsi *dsi,
+ 	dw_mipi_dsi_wait_for_two_frames(adjusted_mode);
+ 
+ 	/* Switch to cmd mode for panel-bridge pre_enable & panel prepare */
+-	dw_mipi_dsi_set_mode(dsi, 0);
++	if (dsi->init_keep_mode)
++		dsi_write(dsi, DSI_PWR_UP, POWERUP);
++	else
++		dw_mipi_dsi_set_mode(dsi, 0);
+ 
+ 	if (phy_ops->power_on)
+ 		phy_ops->power_on(dsi->plat_data->priv_data);

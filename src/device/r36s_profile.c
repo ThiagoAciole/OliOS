@@ -38,14 +38,30 @@ static const dev_button r36s_buttons[] = {
 	{ IN_L3,     "L3",     DEV_CAP_STICK,    DEV_ICON_NONE, 0 },
 	{ IN_R3,     "R3",     DEV_CAP_STICK,    DEV_ICON_NONE, 0 },
 	/* Round blank keys, the words printed on the body under them: the
-	 * glyph is the word */
+	 * glyph is the word. On R36H (no FN), the launcher uses START for
+	 * MENU/Settings and L3 for View/Gallery (while Diatom keeps START as
+	 * in-game Start and L3 as in-game Menu). */
 	{ IN_SELECT, "SELECT", DEV_CAP_ROUND,    DEV_ICON_NONE, 0 },
-	{ IN_START,  "START",  DEV_CAP_ROUND,    DEV_ICON_NONE, 0 },
-	/* FN, printed over a round blank key */
-	{ IN_MENU,   "FN",     DEV_CAP_ROUND,    DEV_ICON_NONE, 0 },
+	{ IN_START,  "L3",     DEV_CAP_STICK,    DEV_ICON_NONE, 0 },
+	{ IN_MENU,   "START",  DEV_CAP_ROUND,    DEV_ICON_NONE, 0 },
 	{ IN_VOLUP,  "VOL+",   DEV_CAP_ROCKER,   DEV_ICON_NONE, 0 },
 	{ IN_VOLDN,  "VOL-",   DEV_CAP_ROCKER,   DEV_ICON_NONE, 0 },
 	{ IN_POWER,  "POWER",  DEV_CAP_PILL,     DEV_ICON_NONE, 0 },
+};
+
+/* Launcher-only key map: START opens Settings/MENU, L3 toggles View mode */
+static const dev_code r36s_launcher_keys[] = {
+	{ EVC_BTN_DPAD_UP,    IN_UP },     { EVC_BTN_DPAD_DOWN,  IN_DOWN },
+	{ EVC_BTN_DPAD_LEFT,  IN_LEFT },   { EVC_BTN_DPAD_RIGHT, IN_RIGHT },
+	{ EVC_BTN_EAST,       IN_ACCEPT }, { EVC_BTN_SOUTH,      IN_BACK },
+	{ EVC_BTN_NORTH,      IN_X },      { EVC_BTN_WEST,       IN_Y },
+	{ EVC_BTN_TL,         IN_L1 },     { EVC_BTN_TR,         IN_R1 },
+	{ EVC_BTN_TL2,        IN_L2 },     { EVC_BTN_TR2,        IN_R2 },
+	{ EVC_BTN_THUMBL,     IN_START },  { EVC_BTN_THUMBR,     IN_R3 },
+	{ EVC_BTN_SELECT,     IN_SELECT }, { EVC_BTN_START,      IN_MENU },
+	{ EVC_BTN_MODE,       IN_MENU },
+	{ EVC_KEY_VOLUMEUP,   IN_VOLUP },  { EVC_KEY_VOLUMEDOWN, IN_VOLDN },
+	{ EVC_KEY_POWER,      IN_POWER },
 };
 
 /* The RK3326's two sensors as px30.dtsi names their zones, as on the
@@ -76,7 +92,9 @@ const device_profile device_profile_r36s = {
 		.battery_chord = false,
 		.stick_dpad = true,
 	},
-	.input = R36S_INPUT,
+	.input = { DEV_KEYS(r36s_launcher_keys), {
+		{ true, EVC_ABS_X,  EVC_ABS_Y,  IN_LEFT,    R36S_STICK_DEAD },
+		{ true, EVC_ABS_RX, EVC_ABS_RY, IN_RS_LEFT, R36S_STICK_DEAD } } },
 	.buttons = r36s_buttons,
 	.n_buttons = (int)(sizeof r36s_buttons / sizeof r36s_buttons[0]),
 	.model = &td_model_r36s,

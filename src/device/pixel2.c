@@ -360,18 +360,36 @@ void plat_video_under(SDL_Texture *tex, const SDL_Rect *src, const SDL_Rect *dst
 	SDL_SetRenderDrawBlendMode(ren, mode);
 }
 
+/* The frame the picture is drawn in on the panel. A landscape panel takes the
+ * canvas at its own shape, as large as it fits: a 640x480 panel gets 640x480,
+ * a 1024x768 panel the whole screen. It was 640x480 wherever it was drawn, so
+ * a 1024x768 panel showed a 640x480 picture in its middle with black around.
+ * A turned panel keeps its 640x480 frame, as the Pixel 2 has always drawn it. */
+static SDL_Rect screen_frame(void)
+{
+	if (panel_turn)
+		return (SDL_Rect){ (panel_w - 640) / 2, (panel_h - 480) / 2, 640, 480 };
+	int w = panel_w, h = panel_w * ZYPEROS_SCREEN_H / ZYPEROS_SCREEN_W;
+	if (h > panel_h) {
+		h = panel_h;
+		w = panel_h * ZYPEROS_SCREEN_W / ZYPEROS_SCREEN_H;
+	}
+	return (SDL_Rect){ (panel_w - w) / 2, (panel_h - h) / 2, w, h };
+}
+
 /* The video picture at the panel's own size: its rectangle on the 1024x768
- * screen scaled to the 640x480 one, and turned with it about the panel's
+ * screen scaled to screen_frame(), and turned with it about the panel's
  * middle - so it lands exactly where the screen's own scaled picture puts it. */
 static void show_under(void)
 {
-	float s = 640.0f / ZYPEROS_SCREEN_W;
+	SDL_Rect f = screen_frame();
+	float s = (float)f.w / ZYPEROS_SCREEN_W;
 	float w = under.dst.w * s, h = under.dst.h * s;
 	/* Its middle from the landscape picture's middle, then the panel's turn:
 	 * a quarter turn counter-clockwise on the Pixel 2, (dx, dy) going to
 	 * (dy, -dx); none on a landscape display (QEMU's). */
-	float dx = (under.dst.x + under.dst.w / 2.0f) * s - 320.0f;
-	float dy = (under.dst.y + under.dst.h / 2.0f) * s - 240.0f;
+	float dx = (under.dst.x + under.dst.w / 2.0f) * s - f.w / 2.0f;
+	float dy = (under.dst.y + under.dst.h / 2.0f) * s - f.h / 2.0f;
 	float cx = panel_w / 2.0f + (panel_turn ? dy : dx);
 	float cy = panel_h / 2.0f + (panel_turn ? -dx : dy);
 	SDL_FRect r = { cx - w / 2, cy - h / 2, w, h };
@@ -412,7 +430,7 @@ bool plat_screen_kept(void) { return true; }
  * not SRC_ALPHA, or every soft edge over the picture would come out dark. */
 static void show_screen(void)
 {
-	SDL_Rect dest = { (panel_w - 640) / 2, (panel_h - 480) / 2, 640, 480 };
+	SDL_Rect dest = screen_frame();
 
 	SDL_SetRenderTarget(ren, NULL);
 	if (under.on) {
@@ -504,7 +522,7 @@ SDL_Texture *plat_shown(void) { return screen_tex; }
  * the panel before "One moment"). */
 bool plat_save_screen_hidden(const char *path)
 {
-	SDL_Rect dest = { (panel_w - 640) / 2, (panel_h - 480) / 2, 640, 480 };
+	SDL_Rect dest = screen_frame();
 	size_t n = (size_t)panel_w * (size_t)panel_h * 4;
 	SDL_Texture *t = SDL_CreateTexture(ren, PLAT_TARGET_FORMAT, SDL_TEXTUREACCESS_TARGET, panel_w, panel_h);
 	void *px = malloc(n);
@@ -532,7 +550,7 @@ bool plat_save_screen_hidden(const char *path)
  * on a landscape display). */
 bool plat_save_screen(const char *path)
 {
-	SDL_Rect dest = { (panel_w - 640) / 2, (panel_h - 480) / 2, 640, 480 };
+	SDL_Rect dest = screen_frame();
 	size_t n = (size_t)panel_w * (size_t)panel_h * 4;
 	void *px = malloc(n);
 	FILE *f;
@@ -2548,6 +2566,9 @@ bool plat_charge_read(ch_reading *r)
 	v = read_int("/sys/class/power_supply/battery/charge_full");
 	r->full_mah = v > 0 ? v / 1000 : -1;
 	r->online = read_int("/sys/class/power_supply/rk817-charger/online") == 1;
+	if (RK_DC_CHARGING && !r->online &&
+	    read_int("/sys/class/power_supply/dc-charger/online") == 1)
+		r->online = true;
 	if ((fd = open("/sys/class/power_supply/battery/status", O_RDONLY | O_CLOEXEC)) >= 0) {
 		n = read(fd, st, sizeof st - 1);
 		close(fd);
@@ -2555,7 +2576,9 @@ bool plat_charge_read(ch_reading *r)
 		r->full = !strncmp(st, "Full", 4);
 		/* plastron's rk817 says so while the charge limit holds it */
 		r->held = r->online && !strncmp(st, "Not charging", 12);
-		if (RK_DC_CHARGING && !r->online && !strncmp(st, "Charging", 8)) r->online = true;
+		if (RK_DC_CHARGING && !r->online &&
+		    (!strncmp(st, "Charging", 8) || (r->ma_known && r->ma >= 10)))
+			r->online = true;
 	}
 	r->kind = r->online ? charge_kind() : CH_UNKNOWN;
 	return true;
@@ -2619,13 +2642,19 @@ const char *plat_battery_info_path(void)
 	return dir && *dir ? dir : "/sys/class/power_supply/battery";
 }
 
-/* The battery's status reads "Charging" (RK_DC_CHARGING) */
+/* The DC port GPIO, battery status "Charging", or positive current into the pack (RK_DC_CHARGING) */
 static bool battery_charging(void)
 {
 	char st[16] = "";
+	int cur;
 
-	return file_head("/sys/class/power_supply/battery/status", st, sizeof st) > 0 &&
-	       !strncmp(st, "Charging", 8);
+	if (read_int("/sys/class/power_supply/dc-charger/online") == 1)
+		return true;
+	if (file_head("/sys/class/power_supply/battery/status", st, sizeof st) > 0 &&
+	    !strncmp(st, "Charging", 8))
+		return true;
+	cur = read_int("/sys/class/power_supply/battery/current_avg");
+	return cur >= 10000;
 }
 
 bool plat_battery(int *pct, bool *charging)

@@ -1,4 +1,4 @@
-# The R36S test card's boot settings, read by its boot script before it
+# The R36S card's boot settings, read by its boot script before it
 # starts Linux. Edit on any computer; a line starting with # is off.
 #
 # BLACK SCREEN? R36S units come with different screens (panels), and the
@@ -8,6 +8,7 @@
 # the # off the zy_panel line below, put the next name after the =, save,
 # and start the R36S again. Try them in this order: 0, 4v22, 2, 3, 1.
 #zy_panel=0
+zy_panel=r45hv22
 #
 # The panels' overlays are in overlays/ on this partition (panel-0.dtbo ...
 # panel-4.dtbo, panel-4v22.dtbo). For a panel none of them lights, make the

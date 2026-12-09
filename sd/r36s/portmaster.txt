@@ -1,0 +1,71 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+#
+# The R36S as PortMaster's control.txt says it (res/portmaster/control.txt,
+# which sources this from ZyperOS/portmaster/device.txt, where mk/payload.sh
+# puts it). It runs the GKD Pixel 2's system, so the same terminal and the
+# same DRM display (sd/pixel2/portmaster.txt), with its own pad and screen.
+
+# The console's terminal, where port scripts print their messages
+CUR_TTY=/dev/tty0
+
+# The pad's name for PortMaster's helpers (get_controls' param_device)
+PM_PARAM_DEVICE="r36s"
+
+# Its two sticks, for get_controls' ANALOGSTICKS and PortMaster's
+# ANALOG_STICKS: a port that can play on a stick is told it has them
+PM_ANALOG_STICKS=2
+
+# Its pad's line for SDL's game controller database, which get_controls
+# writes for the port: r36s_Gamepad (src/device/r36s_input.h, R36S_SDL_PAD:
+# BUS_HOST, its tree's vendor, product and version, the name's CRC-16 8239).
+# SDL's own mapping of a pad takes BTN_SOUTH for "a", where the R36S's B cap
+# is; the Pixel 2's A cap sends BTN_SOUTH, so its ports have "a" on the A
+# cap. This line gives the R36S's ports the same: "a" the A cap (BTN_EAST,
+# b1), "b" the B cap (BTN_SOUTH, b0), "x" the X cap (b2), "y" the Y cap (b3),
+# the shoulders, SELECT and START, the sticks' clicks (b11, b12), the d-pad
+# from b13 and the sticks on their axes, ABS_X and ABS_Y (a0, a1) and ABS_RX
+# and ABS_RY (a2, a3). No guide: FN, BTN_MODE (b10), is ZyperOS's in-game
+# menu over the port (portkeys).
+PM_SDL_LINE="19003982010000008811000088010000,r36s_Gamepad,a:b1,b:b0,x:b2,y:b3,back:b8,start:b9,leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,leftstick:b11,rightstick:b12,dpup:b13,dpdown:b14,dpleft:b15,dpright:b16,leftx:a0,lefty:a1,rightx:a2,righty:a3,crc:8239,platform:Linux,"
+
+# SDL 2.32 passes over a display it can't become DRM master of, and
+# PortMaster's own window starts SDL while PortMaster's splash (a LOVE
+# program) still holds the display (sd/pixel2/portmaster.txt says how it was
+# found). SDL takes master itself when it makes its window.
+export SDL_KMSDRM_REQUIRE_DRM_MASTER=0
+
+# PortMaster's Westonpack (weston_pkg_0.2, its westonwrap.sh), as the
+# Binding of Isaac port runs it (headless noop kiosk crusty_glx_gl4es),
+# 2026-12-03, each found in the port's log.txt and tried on a Pixel 2 in
+# turn, whose Mesa and kernel config the R36S runs:
+#
+# - Away from ROCKNIX, westonwrap.sh starts its own seatd, which binds the
+#   seat to a virtual terminal; this kernel has none (CONFIG_VT is off, no
+#   /dev/tty0), so its client never went active, every /dev/input/event*
+#   was refused, and weston stopped ("failed to create compositor
+#   backend"). seatd and libseat both read SEATD_VTBOUND: a seat with no VT.
+export SEATD_VTBOUND=0
+# - Crusty's GLX wrapper calls gbm_bo_get_stride with no libgbm of its
+#   own: it takes GBM from the GL stack, which a Mali blob's libGLESv2 has
+#   and Mesa's has not ("undefined symbol: gbm_bo_get_stride"). Our Mesa's
+#   libgbm, into the game's process only: westonwrap.sh adds
+#   WRAPPED_PRELOAD_MALI to the command it runs, not to weston or seatd.
+export WRAPPED_PRELOAD_MALI=/usr/lib/libgbm.so.1
+# - Crusty then asked EGL for a context Mesa refused (EGL_BAD_MATCH); asked
+#   for GLES 2, all GL4ES needs, the game ran.
+export CRUSTY_GLES=2
+
+# What device_info.txt guesses, put right. Its chip and memory: the RK3326
+# with 1 GB on the boards ZyperOS runs on (docs/devices/r36s.md, "Which
+# R36S"); its panel 640x480 as it scans, not turned.
+pm_device() {
+  DEVICE_NAME="R36S"
+  DEVICE_CPU="RK3326"
+  DEVICE_RAM=1
+  DISPLAY_WIDTH=1024
+  DISPLAY_HEIGHT=768
+  ASPECT_X=4
+  ASPECT_Y=3
+  DISPLAY_ORIENTATION=0
+}

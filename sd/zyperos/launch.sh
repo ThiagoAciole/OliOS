@@ -44,6 +44,7 @@ SDCARD=/mnt/SDCARD
 # log says when Wi-Fi does not come up; and these, called where they are
 # named below, each nothing where device.sh does not say otherwise.
 device_card() { :; }       # before the card's folders are made
+device_card_unmount() { :; }
 device_log() { :; }        # once this boot's log is open
 device_boot_mount() { return 1; }  # the boot partition readable at BOOT_DIR
 device_boot_unmount() { :; }       # and let go of again
@@ -198,16 +199,23 @@ LOG=$LOGS_PATH/zyperos.log
 ) &
 device_log
 
-# Your PICO-8, from a fresh install: ZyperOS Installer puts the player's own
-# pico8_64 and pico8.dat (and its license and version.txt) in the image's boot
-# partition, pico8/, as a card that never started has no games partition yet
-# (installer/src-tauri/src/pico8.rs). Its first start copies them into
-# Bios/PICO-8, where the PICO-8 shelf looks (src/pico8.h). Only on that
-# start, and only with no PICO-8 there already: no other boot mounts anything.
-# The files stay in the boot partition; ZyperOS never ships PICO-8, and these
-# are this card's player's own.
-if [ -n "$FIRST_START" ] && [ ! -f "$BIOS_PATH/PICO-8/pico8_64" ] && device_boot_mount; then
-	if [ -f "$BOOT_DIR/pico8/pico8_64" ] && [ -f "$BOOT_DIR/pico8/pico8.dat" ]; then
+# What ZyperOS Installer left in the image's boot partition for a fresh
+# install's first start, as a card that never started has no games partition
+# yet. Read on that start only: no other boot mounts anything.
+#
+# Your PICO-8: the player's own pico8_64 and pico8.dat (and its license and
+# version.txt) in pico8/ (installer/src-tauri/src/pico8.rs), copied into
+# Bios/PICO-8, where the PICO-8 shelf looks (src/pico8.h), with no PICO-8
+# there already. The files stay in the boot partition; ZyperOS never ships
+# PICO-8, and these are this card's player's own.
+#
+# The home's systems: zyperos-home.txt, the tags the installer's Systems
+# step turned off (installer/src-tauri/src/home.rs), copied beside the
+# device database for the launcher, which sets MENU > Display > Home Systems
+# from it once and takes the copy away (src/homesys.h, homesys_setup).
+if [ -n "$FIRST_START" ] && device_boot_mount; then
+	if [ ! -f "$BIOS_PATH/PICO-8/pico8_64" ] &&
+	   [ -f "$BOOT_DIR/pico8/pico8_64" ] && [ -f "$BOOT_DIR/pico8/pico8.dat" ]; then
 		mkdir -p "$BIOS_PATH/PICO-8" &&
 			cp "$BOOT_DIR/pico8/"* "$BIOS_PATH/PICO-8/" &&
 			chmod +x "$BIOS_PATH/PICO-8/pico8_64" 2> /dev/null
@@ -215,6 +223,13 @@ if [ -n "$FIRST_START" ] && [ ! -f "$BIOS_PATH/PICO-8/pico8_64" ] && device_boot
 			echo "pico8: your PICO-8 copied from the boot partition into Bios/PICO-8" >> "$LOG"
 		else
 			echo "pico8: your PICO-8 is in the boot partition, and the copy into Bios/PICO-8 failed" >> "$LOG"
+		fi
+	fi
+	if [ -f "$BOOT_DIR/zyperos-home.txt" ]; then
+		if cp "$BOOT_DIR/zyperos-home.txt" "$USERDATA_PATH/home-setup.txt"; then
+			echo "home: the installer's Home Systems copied for the launcher" >> "$LOG"
+		else
+			echo "home: the installer's Home Systems is in the boot partition, and the copy failed" >> "$LOG"
 		fi
 	fi
 	device_boot_unmount
@@ -287,7 +302,8 @@ start_resident() {
 # A port from the Ports shelf. The launcher names its script in PORT_REQUEST
 # and exits (launch_port in src/main.c), and the port runs here, with nothing
 # of ZyperOS's left holding the display, the sound card or the memory: Diatom
-# keeps every core mapped, and Stardew Valley's Mono wants most of the 1 GB.
+# keeps the home's cores mapped (up to every core on the card, DESIGN.md
+# 11.75), and Stardew Valley's Mono wants most of the 1 GB.
 # Only on a handheld whose image runs port scripts (HAS_PORTS, the loop
 # below).
 PORT_REQUEST=/tmp/zyperos_port
@@ -330,8 +346,8 @@ port_procs() {
 # and nothing else is in the group. It is the game, and it is TERMed at once
 # with the rest. It used to be left for the group's TERM 2 s later, the cart
 # going on meanwhile, so MENU then X seemed not to take, and a second MENU in
-# those 2 s opened the menu again (1.1.0-rc.8, "menu and then X on the pico 8
-# has to be done twice"; tools/pico8-quit-check.py).
+# those 2 s opened the menu again (1.1.0-rc.8, where MENU then X over PICO-8
+# took two tries; tools/pico8-quit-check.py).
 port_end() {
 	local procs comm=
 	[ -n "$PORT_PID" ] || return
@@ -440,12 +456,16 @@ port_quit() {
 }
 # The loading screen the launcher left, held on the panel by splash until
 # the port draws (run_port says why); again for a start again, with the one
-# before ended first
+# before ended first. On a panel mounted turned (HAS_PORT_TURN) only when
+# it is turned, as the launcher saved the picture so (the Pixel 2's; QEMU's
+# landscape display has none); on one that is never turned (the R36S's
+# 640x480) always, its picture the panel's as it scans. splash shows it only
+# when it is the panel's size
 port_still() {
 	[ -n "$still" ] && kill "$still" 2> /dev/null
 	still=
-	if [ "$HAS_PORT_STILL" = 1 ] && [ -n "$turn" ] && [ -f /tmp/zyperos_loading.raw ] &&
-	   [ -x /usr/bin/splash ]; then
+	if [ "$HAS_PORT_STILL" = 1 ] && { [ -n "$turn" ] || [ "$HAS_PORT_TURN" != 1 ]; } &&
+	   [ -f /tmp/zyperos_loading.raw ] && [ -x /usr/bin/splash ]; then
 		rm -f /tmp/zyperos_menu_up
 		slater= sout=
 		[ -f /tmp/zyperos_loading_later.raw ] && slater=/tmp/zyperos_loading_later.raw
@@ -895,8 +915,9 @@ while : ; do
 done
 if [ $FAILS -ge 5 ]; then start_failed; else rm -f "$START_FAILED"; fi
 if [ -f /tmp/zyperos_reboot ]; then
-	sync
 	echo "restart for System Update" >> "$LOG"
+	device_card_unmount
+	sync
 	reboot
 else
 	# For the start after. A charger plugged in from here on comes while the
@@ -906,6 +927,7 @@ else
 	# this and the cable in, shows its charging screen first. Any other start
 	# takes it away.
 	[ "$HAS_OFF_PENDING" = 1 ] && : > "$USERDATA_PATH/off-pending"
+	device_card_unmount
 	sync
 	poweroff
 fi

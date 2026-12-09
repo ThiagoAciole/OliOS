@@ -1,0 +1,105 @@
+From: Arch R <https://github.com/archr-linux/Arch-R>
+Subject: [PATCH] mmc: core: serialize slots sharing vqmmc (Linux 7.1.2 adaptation)
+
+RK3326 dual-SD handhelds (R36S / R36H Pro Max) share vccio_sd between TF1
+(mmc0) and TF2 (mmc1). Serialize mmc_rescan() for hosts with
+"archr,shared-vqmmc" and delay TF2 initial scan via
+"archr,first-detect-delay-ms" so TF1 completes UHS-I tuning first.
+---
+ drivers/mmc/core/core.c | 42 +++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 37 insertions(+), 5 deletions(-)
+
+--- a/drivers/mmc/core/core.c
++++ b/drivers/mmc/core/core.c
+@@ -18,6 +18,7 @@
+ #include <linux/scatterlist.h>
+ #include <linux/log2.h>
+ #include <linux/pm_runtime.h>
++#include <linux/property.h>
+ #include <linux/suspend.h>
+ #include <linux/fault-inject.h>
+ #include <linux/random.h>
+@@ -2248,8 +2249,24 @@ u64 mmc_card_alternative_gpt_sector(struct mmc_card *card)
+ }
+ EXPORT_SYMBOL(mmc_card_alternative_gpt_sector);
+ 
++/*
++ * Hosts whose cards share one I/O voltage regulator must not bring cards up
++ * at the same time: one asks for 3.3 V while the other switches to 1.8 V and
++ * tunes. Hosts marked "archr,shared-vqmmc" scan one at a time.
++ */
++static DEFINE_MUTEX(mmc_shared_vqmmc_lock);
++
++static bool mmc_host_shares_vqmmc(struct mmc_host *host)
++{
++	return host->parent &&
++	       device_property_read_bool(host->parent, "archr,shared-vqmmc");
++}
++
+ void mmc_rescan(struct work_struct *work)
+ {
++	bool shared;
+ 	struct mmc_host *host =
+ 		container_of(work, struct mmc_host, detect.work);
+ 	int i;
+@@ -2279,18 +2296,22 @@ void mmc_rescan(struct work_struct *work)
+ 	if (host->bus_ops != NULL)
+ 		goto out;
+ 
++	shared = mmc_host_shares_vqmmc(host);
++	if (shared)
++		mutex_lock(&mmc_shared_vqmmc_lock);
++
+ 	mmc_claim_host(host);
+ 	if (mmc_card_is_removable(host) && host->ops->get_cd &&
+ 			host->ops->get_cd(host) == 0) {
+ 		mmc_power_off(host);
+ 		mmc_release_host(host);
+-		goto out;
++		goto unlock;
+ 	}
+ 
+ 	/* If an SD express card is present, then leave it as is. */
+ 	if (mmc_card_sd_express(host)) {
+ 		mmc_release_host(host);
+-		goto out;
++		goto unlock;
+ 	}
+ 
+ 	for (i = 0; i < ARRAY_SIZE(freqs); i++) {
+@@ -2318,6 +2339,9 @@ void mmc_rescan(struct work_struct *work)
+ 	host->err_stats[MMC_ERR_CMD_TIMEOUT] = 0;
+ 	mmc_release_host(host);
+ 
++unlock:
++	if (shared)
++		mutex_unlock(&mmc_shared_vqmmc_lock);
+ out:
+ 	if (host->caps & MMC_CAP_NEEDS_POLL)
+ 		mmc_schedule_delayed_work(&host->detect, HZ);
+@@ -2327,16 +2351,24 @@ void mmc_start_host(struct mmc_host *host)
+ {
+ 	bool power_up = !(host->caps2 &
+ 			 (MMC_CAP2_NO_PRESCAN_POWERUP | MMC_CAP2_SD_UHS2));
++	u32 delay_ms = 0;
+ 
+ 	host->f_init = max(min(freqs[0], host->f_max), host->f_min);
+ 	host->rescan_disable = 0;
+ 
+-	if (power_up) {
++	if (host->parent)
++		device_property_read_u32(host->parent,
++					 "archr,first-detect-delay-ms", &delay_ms);
++
++	if (!delay_ms && power_up) {
+ 		mmc_claim_host(host);
+ 		mmc_power_up(host, host->ocr_avail);
+ 		mmc_release_host(host);
+ 	}
+ 
+ 	mmc_gpiod_request_cd_irq(host);
+-	_mmc_detect_change(host, 0, false);
++	_mmc_detect_change(host, msecs_to_jiffies(delay_ms), false);
+ }
+ 
+ void __mmc_stop_host(struct mmc_host *host)

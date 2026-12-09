@@ -1,0 +1,24 @@
+From: Arch R <https://github.com/archr-linux/Arch-R>
+Subject: [PATCH] power: supply: rk817-battery: report charging from external DC IC
+
+R36S / R36H Pro Max charge via an external charger IC on the DC port so
+VBUS never reaches RK817 and charge_status stays CHRG_OFF. Report CHARGING
+when unplugged at RK817 but averaged gauge current >= 10 mA into the pack.
+---
+ drivers/power/supply/rk817_charger.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+--- a/drivers/power/supply/rk817_charger.c
++++ b/drivers/power/supply/rk817_charger.c
+@@ -568,7 +568,10 @@ static int rk817_bat_get_prop(struct power_supply *ps,
+ 		}
+ 		switch (charger->charge_status) {
+ 		case CHRG_OFF:
+-			val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
++			if (!charger->plugged_in && charger->cur_avg_ua >= 10000)
++				val->intval = POWER_SUPPLY_STATUS_CHARGING;
++			else
++				val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
+ 			break;
+ 		/*
+ 		 * Dead charge is documented, but not explained. I never

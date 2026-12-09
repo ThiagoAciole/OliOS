@@ -1,0 +1,68 @@
+From: R36H Pro Max Bringup
+Subject: [PATCH] drm/panel: panel-generic-dsi: skip duplicate exit_sleep / display_on
+
+Vendor panel-init-sequences (including HL-R45H-V22) already end with bare
+MIPI_DCS_EXIT_SLEEP_MODE (0x11) and MIPI_DCS_SET_DISPLAY_ON (0x29). Skip
+re-sending them out of order when already present in the init sequence.
+---
+ drivers/gpu/drm/panel/panel-generic-dsi.c | 27 +++++++++++++++++++++------
+ 1 file changed, 21 insertions(+), 6 deletions(-)
+
+--- a/drivers/gpu/drm/panel/panel-generic-dsi.c
++++ b/drivers/gpu/drm/panel/panel-generic-dsi.c
+@@ -104,6 +104,8 @@ struct generic_panel {
+ 
+     enum drm_panel_orientation orientation;
+     bool prepared;
++    bool seq_has_exit_sleep;
++    bool seq_has_display_on;
+ };
+ 
+ 
+@@ -364,6 +366,16 @@ int load_panel_description(struct mipi_dsi_device *dsi, struct generic_panel *ct
+         fwd = tmp;
+     }
+     ctx->iseq = fwd;
++    for (tmp = ctx->iseq; tmp; tmp = tmp->link) {
++        if (tmp->read == 0 && tmp->dcs == DCS_PSEUDO_CMD_SEQ && tmp->len == 1) {
++            if (tmp->data[0] == MIPI_DCS_EXIT_SLEEP_MODE)
++                ctx->seq_has_exit_sleep = true;
++            else if (tmp->data[0] == MIPI_DCS_SET_DISPLAY_ON)
++                ctx->seq_has_display_on = true;
++        }
++    }
++    if (!ctx->seq_has_exit_sleep)
++        ctx->seq_has_display_on = false;
+ 
+ 
+     return 0;
+@@ -487,16 +499,21 @@ static int generic_panel_prepare(struct drm_panel *panel)
+         goto disable_iovcc;
+     }
+ 
+-    ret = mipi_dsi_dcs_set_display_on(dsi);
+-    if (ret < 0) {
+-        dev_err(ctx->dev, "Failed to set display on: %d\n", ret);
+-        goto disable_iovcc;
++    if (!ctx->seq_has_exit_sleep) {
++        ret = mipi_dsi_dcs_exit_sleep_mode(dsi);
++        if (ret < 0) {
++            dev_err(ctx->dev, "Failed to exit sleep mode: %d\n", ret);
++            goto disable_iovcc;
++        }
++        msleep(120);
+     }
+ 
+-    ret = mipi_dsi_dcs_exit_sleep_mode(dsi);
+-    if (ret < 0) {
+-        dev_err(ctx->dev, "Failed to exit sleep mode: %d\n", ret);
+-        goto disable_iovcc;
++    if (!ctx->seq_has_display_on) {
++        ret = mipi_dsi_dcs_set_display_on(dsi);
++        if (ret < 0) {
++            dev_err(ctx->dev, "Failed to set display on: %d\n", ret);
++            goto disable_iovcc;
++        }
+     }
+ 
+     msleep(ctx->delays.enable);
