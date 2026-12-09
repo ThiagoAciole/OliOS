@@ -21,9 +21,13 @@ R36H Pro Max** (`HL-R45H-V22`, 2026-03-09).
 
 ### 1. Kernel 7.1.2 Patches (`plastron/buildroot/board/px2/patches/linux/`)
 - `99-r36h-01-dw-mipi-dsi-init-in-video-mode.patch`: opts in per panel via
-  `archr,init-in-video-mode` so `dw-mipi-dsi` skips the command-mode reset
-  (`dw_mipi_dsi_set_mode(dsi, 0)`) and writes `DSI_PWR_UP = POWERUP` before
-  `panel->prepare()`. Without this patch the 1024×768 panel stays black.
+  `archr,init-in-video-mode` so `dw-mipi-dsi` skips `dw_mipi_dsi_set_mode(dsi, 0)`
+  and instead writes `DSI_MODE_CFG = ENABLE_CMD_MODE`, `DSI_LPCLK_CTRL = 0`, and
+  `DSI_PWR_UP = POWERUP` before `panel->prepare()`. Without clearing
+  `DSI_LPCLK_CTRL` (`PHY_TXREQUESTCLKHS` left set by
+  `dw_mipi_dsi_bridge_post_atomic_disable()`), cold boot works once but every
+  subsequent DRM disable/re-enable cycle (PortMaster and standalone SDL2 ports)
+  leaves the screen black and fading white.
 - `99-r36h-02-panel-generic-dsi-skip-dup-sleep-display-on.patch`: skips
   re-sending `0x29`/`0x11` when the init sequence already ends with bare
   `0x11` and `0x29`.
@@ -36,7 +40,12 @@ R36H Pro Max** (`HL-R45H-V22`, 2026-03-09).
 
 > **Note:** When applying `plastron/buildroot/board/px2/patches/linux/*.patch`,
 > always sort with `LC_ALL=C sort` so `9-px2-rk817-wear.patch` precedes
-> `wear2` and `wear3`.
+> `wear2` and `wear3`. On the boot partition (`R36SBOOT`, `/dev/mmcblk0p1`),
+> `boot.scr` loads the A/B slot kernel from **`/a/Image`** (not `/Image`).
+
+> **PortMaster architecture note:** OliOS / ZyperOS is pure 64-bit `aarch64`
+> (`DEVICE_HAS_ARMHF="N"`, no `/lib/ld-linux-armhf.so.3`). Only 64-bit `aarch64`
+> ports are supported; 32-bit `armhf`-only ports will not run.
 
 ### 2. Device Tree Overlay (`plastron/buildroot/board/r36s/overlays/panel-r45hv22.dts`)
 Activated by `zy_panel=r45hv22` in `R36SBOOT/r36s-boot.txt`:

@@ -1,13 +1,18 @@
 From: Arch R <https://github.com/archr-linux/Arch-R>
-Subject: [PATCH] drm/bridge: synopsys/dw-mipi-dsi: optional init without cmd-mode reset
+Subject: [PATCH] drm/bridge: synopsys/dw-mipi-dsi: optional init without HS clock
 
 Some 1024x768 MIPI-DSI panels on RK3326 handhelds (HL-R45H-V22 / R46H, init
-ee01 ea07 eb12) stay black or white when dw-mipi-dsi resets the controller
-into command mode before panel prepare(). Opt in per panel via
-"archr,init-in-video-mode".
+ee01 ea07 eb12) stay black or fade white when dw_mipi_dsi_set_mode(dsi, 0)
+asserts PHY_TXREQUESTCLKHS on DSI_LPCLK_CTRL before panel prepare().
+Furthermore, dw_mipi_dsi_bridge_post_atomic_disable() calls
+dw_mipi_dsi_set_mode(dsi, 0), leaving PHY_TXREQUESTCLKHS set across DRM
+disable/re-enable cycles (such as launching PortMaster or standalone SDL2
+ports). Explicitly restoring ENABLE_CMD_MODE, DSI_LPCLK_CTRL = 0, and
+POWERUP keeps both cold boot and subsequent re-enables working reliably.
+Opt in per panel via "archr,init-in-video-mode".
 ---
- drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c | 16 +++++++++++++++-
- 1 file changed, 15 insertions(+), 1 deletion(-)
+ drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
 
 --- a/drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c
 +++ b/drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c
@@ -37,15 +42,18 @@ into command mode before panel prepare(). Opt in per panel via
  
  	bridge = devm_drm_of_get_bridge(dsi->dev, dsi->dev->of_node, 1, 0);
  	if (IS_ERR(bridge))
-@@ -1020,7 +1032,10 @@ static void dw_mipi_dsi_mode_set(struct dw_mipi_dsi *dsi,
+@@ -1020,7 +1032,13 @@ static void dw_mipi_dsi_mode_set(struct dw_mipi_dsi *dsi,
  	dw_mipi_dsi_wait_for_two_frames(adjusted_mode);
  
  	/* Switch to cmd mode for panel-bridge pre_enable & panel prepare */
 -	dw_mipi_dsi_set_mode(dsi, 0);
-+	if (dsi->init_keep_mode)
++	if (dsi->init_keep_mode) {
++		dsi_write(dsi, DSI_MODE_CFG, ENABLE_CMD_MODE);
++		dsi_write(dsi, DSI_LPCLK_CTRL, 0);
 +		dsi_write(dsi, DSI_PWR_UP, POWERUP);
-+	else
++	} else {
 +		dw_mipi_dsi_set_mode(dsi, 0);
++	}
  
  	if (phy_ops->power_on)
  		phy_ops->power_on(dsi->plat_data->priv_data);
