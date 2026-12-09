@@ -235,11 +235,14 @@ static void support_header(app *a, const SDL_Rect *r)
  * when About opens: neither changes while it is open */
 void about_pages(app *a, about_view *v)
 {
+	char path[CFG_STR * 2];
 	int i, n = 0, wrap = menu_std_width(a);
 
-	/* OliOS: full-width story without upstream mascot photo */
-	(void)a;
-	v->photo = NULL;
+	/* OliOS brand card on page 3 (res/zyper.png -> 300x400 rounded violet OliOS card) */
+	snprintf(path, sizeof path, "%s/zyper.png", P_ROOT);
+	if (!v->photo && (v->photo = IMG_LoadTexture(a->r, path)))
+		SDL_SetTextureBlendMode(v->photo, SDL_BLENDMODE_BLEND);
+	if (v->photo) wrap -= ABOUT_PHOTO_W + ABOUT_PHOTO_GAP;
 	/* Laid out once, not twice: it holds still and is walked by hand */
 	v->nstory = syn_layout(T(S_ABOUT_STORY), wrap, v->story_lines, v->story, &v->story_loop);
 	if (v->story_loop > 0) v->nstory = v->story_loop - SYN_LOOP_GAP;
