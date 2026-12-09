@@ -10,15 +10,15 @@
 # The welcome
 
 [tour.welcome.title]
-note = Zyper's first words, in his big bubble at title size. tight: the bubble is at most about English's width, so a greeting with his name may not fit. review: pt-BR without the article ("Sou o Zyper" is too wide)
-en = Hi! I'm Zyper.
-zh-Hans = 我是 Zyper！
-es = ¡Soy Zyper!
-pt-BR = Oi! Sou Zyper.
-fr = Je suis Zyper\u00a0!
-de = Ich bin Zyper!
-ja = Zyper です！
-it = Sono Zyper!
+note = Welcome greeting in the tutorial bubble at title size. tight: keep short.
+en = Hi! Welcome to OliOS.
+zh-Hans = 欢迎使用 OliOS！
+es = ¡Hola! OliOS.
+pt-BR = Oi! Bem-vindo ao OliOS.
+fr = Bienvenue sur OliOS\u00a0!
+de = Hallo! OliOS.
+ja = OliOS へようこそ！
+it = Ciao! Benvenuto su OliOS.
 
 [tour.welcome.lines]
 note = The two lines under his bubble; \n is where the second starts.
@@ -967,15 +967,15 @@ ja = 再生中
 it = In riproduzione
 
 [tour.demo.mix]
-note = The stand-in MP4 screen's album: a playlist of Zyper's. tight: at label size inside the stage.
-en = Zyper's Mix
-zh-Hans = Zyper 的歌单
-es = Mix de Zyper
-pt-BR = Mix do Zyper
-fr = Mix de Zyper
-de = Zypers Mix
-ja = Zyper の曲
-it = Mix di Zyper
+note = The stand-in MP4 screen's album: an OliOS playlist. tight: at label size inside the stage.
+en = OliOS Mix
+zh-Hans = OliOS 歌单
+es = Mix de OliOS
+pt-BR = Mix do OliOS
+fr = Mix OliOS
+de = OliOS Mix
+ja = OliOS ミックス
+it = Mix OliOS
 
 [tour.demo.saved]
 note = The stand-in power-off screen's words.

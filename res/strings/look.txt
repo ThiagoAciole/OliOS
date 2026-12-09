@@ -190,15 +190,15 @@ ja = 印なし：選択中の項目が大きくなり、ほかの項目は控え
 it = Nessun segno: l'elemento selezionato si ingrandisce e gli altri si attenuano.
 
 [look.zyper]
-note = A row of the Theme page: Zyper in the menus' corner, the song pop-up and the achievement notice, On or Off
-en = Zyper
-zh-Hans = Zyper
-es = Zyper
-pt-BR = Zyper
-fr = Zyper
-de = Zyper
-ja = Zyper
-it = Zyper
+note = A row of the Theme page: mascot in the menus' corner, the song pop-up and the achievement notice, On or Off
+en = Mascot
+zh-Hans = 吉祥物
+es = Mascota
+pt-BR = Mascote
+fr = Mascotte
+de = Maskottchen
+ja = マスコット
+it = Mascotte
 
 [look.reset]
 note = The Theme page's last row: the accent, tones, folders' color, corners, Highlight and Zyper as ZyperOS ships them

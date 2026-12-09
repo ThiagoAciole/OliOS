@@ -52,25 +52,25 @@ it = Il tuo PICO-8 aggiunge Splore, il suo browser di cartucce online, e gioca o
 
 [pico8.point_whose]
 note = The page's second point: PICO-8 is Lexaloffle's product, sold by them, so ZyperOS cannot put it on the card
-en = It is Lexaloffle's: ZyperOS cannot bring it.
-zh-Hans = 它属于 Lexaloffle：ZyperOS 无法提供。
-es = Es de Lexaloffle: ZyperOS no puede traerlo.
-pt-BR = Ele é da Lexaloffle: o ZyperOS não pode trazê-lo.
-fr = Il appartient à Lexaloffle : ZyperOS ne peut pas le fournir.
-de = Es gehört Lexaloffle: ZyperOS kann es nicht mitbringen.
-ja = Lexaloffle の製品なので、ZyperOS からは入れられません。
-it = È di Lexaloffle: ZyperOS non può portarlo.
+en = It is Lexaloffle's: OliOS cannot bring it.
+zh-Hans = 它属于 Lexaloffle：OliOS 无法提供。
+es = Es de Lexaloffle: OliOS no puede traerlo.
+pt-BR = Ele é da Lexaloffle: o OliOS não pode trazê-lo.
+fr = Il appartient à Lexaloffle : OliOS ne peut pas le fournir.
+de = Es gehört Lexaloffle: OliOS kann es nicht mitbringen.
+ja = Lexaloffle の製品なので、OliOS からは入れられません。
+it = È di Lexaloffle: OliOS non può portarlo.
 
 [pico8.point_how]
 note = The page's third point: the two ways to add it. "The Raspberry Pi zip" is the PICO-8 for Raspberry Pi download (a .zip file) the player bought; ZyperOS Installer is the computer app; Bios/PICO-8 the folder on the card
-en = Add the Raspberry Pi zip you bought with ZyperOS Installer, or copy it to Bios/PICO-8.
-zh-Hans = 用 ZyperOS Installer 添加你购买的 Raspberry Pi 版 zip，或把它复制到 Bios/PICO-8。
-es = Añade el zip de Raspberry Pi que compraste con ZyperOS Installer, o cópialo en Bios/PICO-8.
-pt-BR = Adicione o zip de Raspberry Pi que você comprou com o ZyperOS Installer, ou copie-o para Bios/PICO-8.
-fr = Ajoutez le zip Raspberry Pi que vous avez acheté avec ZyperOS Installer, ou copiez-le dans Bios/PICO-8.
-de = Füge das gekaufte Raspberry-Pi-Zip mit dem ZyperOS Installer hinzu oder kopiere es nach Bios/PICO-8.
-ja = 購入した Raspberry Pi 版の zip を ZyperOS Installer で追加するか、Bios/PICO-8 にコピーしてください。
-it = Aggiungi lo zip per Raspberry Pi che hai comprato con ZyperOS Installer, o copialo in Bios/PICO-8.
+en = Add the Raspberry Pi zip you bought with OliOS Installer, or copy it to Bios/PICO-8.
+zh-Hans = 用 OliOS Installer 添加你购买的 Raspberry Pi 版 zip，或把它复制到 Bios/PICO-8。
+es = Añade el zip de Raspberry Pi que compraste con OliOS Installer, o cópialo en Bios/PICO-8.
+pt-BR = Adicione o zip de Raspberry Pi que você comprou com o OliOS Installer, ou copie-o para Bios/PICO-8.
+fr = Ajoutez le zip Raspberry Pi que vous avez acheté avec OliOS Installer, ou copiez-le dans Bios/PICO-8.
+de = Füge das gekaufte Raspberry-Pi-Zip mit dem OliOS Installer hinzu oder kopiere es nach Bios/PICO-8.
+ja = 購入した Raspberry Pi 版の zip を OliOS Installer で追加するか、Bios/PICO-8 にコピーしてください。
+it = Aggiungi lo zip per Raspberry Pi che hai comprato con OliOS Installer, o copialo in Bios/PICO-8.
 
 [pico8.wifi_body]
 note = The question's sentence: with no network, Splore opens with the carts it downloaded on earlier visits only

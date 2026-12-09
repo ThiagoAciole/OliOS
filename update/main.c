@@ -44,11 +44,11 @@
 #ifndef ZYPEROS_VERSION
 #define ZYPEROS_VERSION "0.0"
 #endif
-#define DEFAULT_SOURCE "https://github.com/tarikbc/ZyperOS/releases/latest/download/"
+#define DEFAULT_SOURCE "https://github.com/ThiagoAciole/OliOS/releases/latest/download/"
 #define LATEST_PART    "/releases/latest/download/"
 /* The Test channel's list of releases (docs/updates.md, "Channels"): the
  * newest 30, as GitHub orders them, newest first */
-#define DEFAULT_RELEASES "https://api.github.com/repos/tarikbc/ZyperOS/releases?per_page=30"
+#define DEFAULT_RELEASES "https://api.github.com/repos/ThiagoAciole/OliOS/releases?per_page=30"
 #define SPACE_MARGIN   (32ull << 20)
 #define RUN_GAP        (512u << 10)   /* fetch through a gap this small rather than ask again */
 
@@ -266,7 +266,7 @@ static CURL *g_curl;
 static void curl_common(CURL *c)
 {
 	char ua[96];
-	snprintf(ua, sizeof ua, "ZyperOS/%s (System Update; +https://github.com/tarikbc/ZyperOS)", ZYPEROS_VERSION);
+	snprintf(ua, sizeof ua, "OliOS/%s (System Update; +https://github.com/ThiagoAciole/OliOS)", ZYPEROS_VERSION);
 	curl_easy_reset(c);
 	curl_easy_setopt(c, CURLOPT_USERAGENT, ua);
 	curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);

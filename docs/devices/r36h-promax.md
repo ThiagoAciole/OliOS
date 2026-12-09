@@ -1,8 +1,10 @@
-# R36H Pro Max (`HL-R45H-V22`, 2026-03-09) on ZyperOS 1.1.1
+# OliOS for R36H Pro Max (`HL-R45H-V22`, 2026-03-09)
 
 Hardware bring-up notes, kernel patches, overlay specification, button mapping,
-dual-SD (`TF2`) mount behavior, and build recipes for running ZyperOS 1.1.1 on
-the **Game Console R36H Pro Max** (`HL-R45H-V22`, 2026-03-09).
+dual-SD (`TF2`) mount behavior, native `1024×768` boot splash, and build recipes
+for running **OliOS** (based on ZyperOS 1.1.1, originally by Tarik Caramanico;
+repository: `https://github.com/ThiagoAciole/OliOS`) on the **Game Console
+R36H Pro Max** (`HL-R45H-V22`, 2026-03-09).
 
 ## Hardware Summary
 
@@ -74,6 +76,19 @@ Activated by `zy_panel=r45hv22` in `R36SBOOT/r36s-boot.txt`:
 - `device_card_unmount()` unmounts all bind mounts in LIFO order before
   `sync` + `reboot`/`poweroff` so `datapart stop` cleanly unmounts exFAT.
 - `sd/r36s/portmaster.txt` sets `DISPLAY_WIDTH=1024` and `DISPLAY_HEIGHT=768`.
+
+### 5. OliOS Branding & Native `1024×768` Boot Splash
+- All 8 UI languages (`res/strings/*.txt` → `src/i18n_tables.c` & `res/web/i18n/*.js`),
+  Web File Transfer branding (`res/web/`), and update/network URLs (`src/about_screen.c`,
+  `src/net.c`, `update/main.c`, `res/web/app.js`) are branded **OliOS** and point to
+  `ThiagoAciole/OliOS`, while preserving upstream `LICENSE`, `NOTICE`, and credits
+  (*"Based on ZyperOS, originally by Tarik Caramanico"*).
+- Internal runtime paths (`ZyperOS/`, `zyperos.elf`, `/run/zyperos/ctl.sock`,
+  PortMaster hooks) remain unchanged for full compatibility.
+- `plastron/scripts/make-olios-splash.py` generates native `1024×768` `TSPY` boot
+  splashes (`plastron/buildroot/package/splash/r36h-promax/frames.bin` and
+  `frames-light.bin`) matching `splash.c`'s exact resolution check and dark/light
+  theme background colors (`0xff111310` / `0xffe6e4da`).
 
 ## Rebuilding
 

@@ -1697,25 +1697,25 @@ it = Scarica i log
 
 [web.update.head]
 note = USB File Transfer only: the update, with this computer's internet
-en = Update ZyperOS
-zh-Hans = 更新 ZyperOS
-es = Actualizar ZyperOS
-pt-BR = Atualizar o ZyperOS
-fr = Mettre à jour ZyperOS
-de = ZyperOS aktualisieren
-ja = ZyperOS をアップデート
-it = Aggiorna ZyperOS
+en = Update OliOS
+zh-Hans = 更新 OliOS
+es = Actualizar OliOS
+pt-BR = Atualizar o OliOS
+fr = Mettre à jour OliOS
+de = OliOS aktualisieren
+ja = OliOS をアップデート
+it = Aggiorna OliOS
 
 [web.update.have]
 note = %s is a version ("1.0.0")
-en = You have ZyperOS %s.
-zh-Hans = 你的版本是 ZyperOS %s。
-es = Tienes ZyperOS %s.
-pt-BR = Você tem o ZyperOS %s.
-fr = Vous avez ZyperOS %s.
-de = Du hast ZyperOS %s.
-ja = お使いのバージョンは ZyperOS %s です。
-it = Hai ZyperOS %s.
+en = You have OliOS %s.
+zh-Hans = 你的版本是 OliOS %s。
+es = Tienes OliOS %s.
+pt-BR = Você tem o OliOS %s.
+fr = Vous avez OliOS %s.
+de = Du hast OliOS %s.
+ja = お使いのバージョンは OliOS %s です。
+it = Hai OliOS %s.
 
 [web.update.off]
 note = %s is the handheld's reason, a sentence or two
@@ -1729,14 +1729,14 @@ ja = この本体では、パソコン経由のアップデートがオフにな
 it = Gli aggiornamenti tramite computer sono disattivati su questa console. %s
 
 [web.update.installing]
-en = Installing ZyperOS %s on the handheld.
-zh-Hans = 正在掌机上安装 ZyperOS %s。
-es = Instalando ZyperOS %s en la consola.
-pt-BR = Instalando o ZyperOS %s no console.
-fr = Installation de ZyperOS %s sur la console.
-de = ZyperOS %s wird auf der Konsole installiert.
-ja = 本体に ZyperOS %s をインストール中です。
-it = Installazione di ZyperOS %s sulla console.
+en = Installing OliOS %s on the handheld.
+zh-Hans = 正在掌机上安装 OliOS %s。
+es = Instalando OliOS %s en la consola.
+pt-BR = Instalando o OliOS %s no console.
+fr = Installation de OliOS %s sur la console.
+de = OliOS %s wird auf der Konsole installiert.
+ja = 本体に OliOS %s をインストール中です。
+it = Installazione di OliOS %s sulla console.
 
 [web.update.work_starting]
 note = The update program's steps, beside its bar
@@ -1833,14 +1833,14 @@ it = Lascia il cavo collegato. Puoi uscire da questa pagina: la console continua
 
 [web.update.ready]
 note = An update is staged; %s is its version
-en = ZyperOS %s is ready.
-zh-Hans = ZyperOS %s 已准备就绪。
-es = ZyperOS %s está listo.
-pt-BR = O ZyperOS %s está pronto.
-fr = ZyperOS %s est prêt.
-de = ZyperOS %s ist bereit.
-ja = ZyperOS %s の準備ができました。
-it = ZyperOS %s è pronto.
+en = OliOS %s is ready.
+zh-Hans = OliOS %s 已准备就绪。
+es = OliOS %s está listo.
+pt-BR = O OliOS %s está pronto.
+fr = OliOS %s est prêt.
+de = OliOS %s ist bereit.
+ja = OliOS %s の準備ができました。
+it = OliOS %s è pronto.
 
 [web.update.restart_text]
 en = Restart the handheld to install it. It takes about 10 seconds.
@@ -1864,14 +1864,14 @@ ja = 本体を再起動
 it = Riavvia la console
 
 [web.update.sending]
-en = Sending ZyperOS %s to the handheld.
-zh-Hans = 正在把 ZyperOS %s 发送到掌机。
-es = Enviando ZyperOS %s a la consola.
-pt-BR = Enviando o ZyperOS %s para o console.
-fr = Envoi de ZyperOS %s vers la console.
-de = ZyperOS %s wird an die Konsole gesendet.
-ja = ZyperOS %s を本体に送信中です。
-it = Invio di ZyperOS %s alla console.
+en = Sending OliOS %s to the handheld.
+zh-Hans = 正在把 OliOS %s 发送到掌机。
+es = Enviando OliOS %s a la consola.
+pt-BR = Enviando o OliOS %s para o console.
+fr = Envoi de OliOS %s vers la console.
+de = OliOS %s wird an die Konsole gesendet.
+ja = OliOS %s を本体に送信中です。
+it = Invio di OliOS %s alla console.
 
 [web.update.next]
 en = Next, the handheld checks the signature and every file, then installs. Keep the cable in.
@@ -1906,24 +1906,24 @@ ja = このアップデートには、本体より新しいシステムイメー
 it = Questo aggiornamento richiede un'immagine di sistema più recente di quella della console. Invia anche i file di sistema.
 
 [web.update.needs_system_installer]
-en = This update needs a newer system image than the handheld has. Use the ZyperOS Installer.
-zh-Hans = 此更新需要比掌机上更新的系统镜像。请使用 ZyperOS Installer。
-es = Esta actualización necesita una imagen del sistema más nueva que la de la consola. Usa el ZyperOS Installer.
-pt-BR = Esta atualização precisa de uma imagem do sistema mais nova que a do console. Use o ZyperOS Installer.
-fr = Cette mise à jour nécessite une image système plus récente que celle de la console. Utilisez ZyperOS Installer.
-de = Dieses Update braucht ein neueres Systemimage als das der Konsole. Nutze den ZyperOS Installer.
-ja = このアップデートには、本体より新しいシステムイメージが必要です。ZyperOS Installer をお使いください。
-it = Questo aggiornamento richiede un'immagine di sistema più recente di quella della console. Usa ZyperOS Installer.
+en = This update needs a newer system image than the handheld has. Use the OliOS Installer.
+zh-Hans = 此更新需要比掌机上更新的系统镜像。请使用 OliOS Installer。
+es = Esta actualización necesita una imagen del sistema más nueva que la de la consola. Usa el OliOS Installer.
+pt-BR = Esta atualização precisa de uma imagem do sistema mais nova que a do console. Use o OliOS Installer.
+fr = Cette mise à jour nécessite une image système plus récente que celle de la console. Utilisez OliOS Installer.
+de = Dieses Update braucht ein neueres Systemimage als das der Konsole. Nutze den OliOS Installer.
+ja = このアップデートには、本体より新しいシステムイメージが必要です。OliOS Installer をお使いください。
+it = Questo aggiornamento richiede un'immagine di sistema più recente di quella della console. Usa OliOS Installer.
 
 [web.update.too_big]
-en = The new system does not fit this card's system slots. Use the ZyperOS Installer.
-zh-Hans = 新系统放不进这张存储卡的系统分区。请使用 ZyperOS Installer。
-es = El nuevo sistema no cabe en las ranuras de sistema de esta tarjeta. Usa el ZyperOS Installer.
-pt-BR = O novo sistema não cabe nos slots de sistema deste cartão. Use o ZyperOS Installer.
-fr = Le nouveau système ne tient pas dans les emplacements système de cette carte. Utilisez ZyperOS Installer.
-de = Das neue System passt nicht in die Systemslots dieser Karte. Nutze den ZyperOS Installer.
-ja = 新しいシステムがこのカードのシステム領域に収まりません。ZyperOS Installer をお使いください。
-it = Il nuovo sistema non entra negli slot di sistema di questa scheda. Usa ZyperOS Installer.
+en = The new system does not fit this card's system slots. Use the OliOS Installer.
+zh-Hans = 新系统放不进这张存储卡的系统分区。请使用 OliOS Installer。
+es = El nuevo sistema no cabe en las ranuras de sistema de esta tarjeta. Usa el OliOS Installer.
+pt-BR = O novo sistema não cabe nos slots de sistema deste cartão. Use o OliOS Installer.
+fr = Le nouveau système ne tient pas dans les emplacements système de cette carte. Utilisez OliOS Installer.
+de = Das neue System passt nicht in die Systemslots dieser Karte. Nutze den OliOS Installer.
+ja = 新しいシステムがこのカードのシステム領域に収まりません。OliOS Installer をお使いください。
+it = Il nuovo sistema non entra negli slot di sistema di questa scheda. Usa OliOS Installer.
 
 [web.update.battery]
 en = Charge the handheld to 25%% first.
@@ -1976,14 +1976,14 @@ ja = 最新リリースを確認中…
 it = Ricerca della versione più recente...
 
 [web.update.no_release]
-en = ZyperOS has no release on GitHub yet.
-zh-Hans = ZyperOS 在 GitHub 上还没有发布版本。
-es = ZyperOS aún no tiene una versión en GitHub.
-pt-BR = O ZyperOS ainda não tem uma versão no GitHub.
-fr = ZyperOS n'a pas encore de version sur GitHub.
-de = ZyperOS hat noch keine Version auf GitHub.
-ja = ZyperOS はまだ GitHub でリリースされていません。
-it = ZyperOS non ha ancora una versione su GitHub.
+en = OliOS has no release on GitHub yet.
+zh-Hans = OliOS 在 GitHub 上还没有发布版本。
+es = OliOS aún no tiene una versión en GitHub.
+pt-BR = O OliOS ainda não tem uma versão no GitHub.
+fr = OliOS n'a pas encore de version sur GitHub.
+de = OliOS hat noch keine Version auf GitHub.
+ja = OliOS はまだ GitHub でリリースされていません。
+it = OliOS non ha ancora una versione su GitHub.
 
 [web.gh.answered_stop]
 note = Why the newest release could not be read: GitHub's HTTP status
@@ -2018,25 +2018,25 @@ ja = 最新リリース %s には、この本体用のアップデートがあ�
 it = La versione più recente, %s, non ha un aggiornamento per questa console.
 
 [web.update.newest]
-en = ZyperOS %s is the newest.
-zh-Hans = ZyperOS %s 已是最新版本。
-es = ZyperOS %s es la versión más reciente.
-pt-BR = O ZyperOS %s é a versão mais recente.
-fr = ZyperOS %s est la dernière version.
-de = ZyperOS %s ist die neueste Version.
-ja = ZyperOS %s が最新です。
-it = ZyperOS %s è la versione più recente.
+en = OliOS %s is the newest.
+zh-Hans = OliOS %s 已是最新版本。
+es = OliOS %s es la versión más reciente.
+pt-BR = O OliOS %s é a versão mais recente.
+fr = OliOS %s est la dernière version.
+de = OliOS %s ist die neueste Version.
+ja = OliOS %s が最新です。
+it = OliOS %s è la versione più recente.
 
 [web.update.out]
 note = The newest release's version, then the handheld's
-en = ZyperOS %s is out. You have %s.
-zh-Hans = ZyperOS %s 已发布。你的版本是 %s。
-es = Ya salió ZyperOS %s. Tienes %s.
-pt-BR = O ZyperOS %s saiu. Você tem o %s.
-fr = ZyperOS %s est disponible. Vous avez %s.
-de = ZyperOS %s ist da. Du hast %s.
-ja = ZyperOS %s が公開されました。お使いのバージョンは %s です。
-it = È uscito ZyperOS %s. Hai la %s.
+en = OliOS %s is out. You have %s.
+zh-Hans = OliOS %s 已发布。你的版本是 %s。
+es = Ya salió OliOS %s. Tienes %s.
+pt-BR = O OliOS %s saiu. Você tem o %s.
+fr = OliOS %s est disponible. Vous avez %s.
+de = OliOS %s ist da. Du hast %s.
+ja = OliOS %s が公開されました。お使いのバージョンは %s です。
+it = È uscito OliOS %s. Hai la %s.
 
 [web.update.download_text]
 note = Step 1: how many files (always two or four) and their size
@@ -2302,14 +2302,14 @@ it = Spostamento annullato.
 
 [web.console.kept]
 note = A line on a console's own folder (GBA, NES... at the top of ROMs or Save States): in its row's menu, which has no Rename, Move or Delete, and as a toast when someone tries to drag or pick it
-en = Console folders stay where they are, so ZyperOS can find their games.
-zh-Hans = 主机文件夹会保留在原处，ZyperOS 才能找到其中的游戏。
-es = Las carpetas de consola se quedan donde están para que ZyperOS encuentre sus juegos.
-pt-BR = As pastas de console ficam onde estão para o ZyperOS achar os jogos.
-fr = Les dossiers des consoles restent en place pour que ZyperOS trouve leurs jeux.
-de = Konsolenordner bleiben, wo sie sind, damit ZyperOS ihre Spiele findet.
-ja = システムのフォルダは、ZyperOS がゲームを見つけられるようにそのまま残ります。
-it = Le cartelle delle console restano dove sono, così ZyperOS trova i loro giochi.
+en = Console folders stay where they are, so OliOS can find their games.
+zh-Hans = 主机文件夹会保留在原处，OliOS 才能找到其中的游戏。
+es = Las carpetas de consola se quedan donde están para que OliOS encuentre sus juegos.
+pt-BR = As pastas de console ficam onde estão para o OliOS achar os jogos.
+fr = Les dossiers des consoles restent en place pour que OliOS trouve leurs jeux.
+de = Konsolenordner bleiben, wo sie sind, damit OliOS ihre Spiele findet.
+ja = システムのフォルダは、OliOS がゲームを見つけられるようにそのまま残ります。
+it = Le cartelle delle console restano dove sono, così OliOS trova i loro giochi.
 
 [web.sel.count]
 note = The bar at the foot of the list while rows are picked: how many files and folders are picked (followed by their size when they are all files)

@@ -26,14 +26,14 @@ it = Volume
 
 [music.builtin]
 note = Menu Music's row: whether ZyperOS's own tracks play along with yours. On or Off.
-en = ZyperOS Tracks
-zh-Hans = ZyperOS 曲目
-es = Pistas de ZyperOS
-pt-BR = Faixas do ZyperOS
-fr = Pistes ZyperOS
-de = ZyperOS-Titel
-ja = ZyperOS の曲
-it = Tracce di ZyperOS
+en = OliOS Tracks
+zh-Hans = OliOS 曲目
+es = Pistas de OliOS
+pt-BR = Faixas do OliOS
+fr = Pistes OliOS
+de = OliOS-Titel
+ja = OliOS の曲
+it = Tracce di OliOS
 
 [music.track]
 note = Menu Music's row: Shuffle, or one track over and over
@@ -103,20 +103,20 @@ it = Nessuna traccia
 
 [music.mine_and_builtin]
 note = A note under the rows: how many of the card's own tracks play (those in its Menu Music folder), then how many of ZyperOS's. Plural by the first number.
-en.one = %d of yours, %d ZyperOS
-en.other = %d of yours, %d ZyperOS
-zh-Hans = 你的 %d 首，ZyperOS %d 首
-es.one = %d tuya, %d de ZyperOS
-es.other = %d tuyas, %d de ZyperOS
-pt-BR.one = %d sua, %d do ZyperOS
-pt-BR.other = %d suas, %d do ZyperOS
-fr.one = %d des vôtres, %d de ZyperOS
-fr.other = %d des vôtres, %d de ZyperOS
-de.one = %d eigener, %d von ZyperOS
-de.other = %d eigene, %d von ZyperOS
-ja = 自分の曲 %d 曲、ZyperOS %d 曲
-it.one = %d tua, %d di ZyperOS
-it.other = %d tue, %d di ZyperOS
+en.one = %d of yours, %d OliOS
+en.other = %d of yours, %d OliOS
+zh-Hans = 你的 %d 首，OliOS %d 首
+es.one = %d tuya, %d de OliOS
+es.other = %d tuyas, %d de OliOS
+pt-BR.one = %d sua, %d do OliOS
+pt-BR.other = %d suas, %d do OliOS
+fr.one = %d des vôtres, %d de OliOS
+fr.other = %d des vôtres, %d de OliOS
+de.one = %d eigener, %d von OliOS
+de.other = %d eigene, %d von OliOS
+ja = 自分の曲 %d 曲、OliOS %d 曲
+it.one = %d tua, %d di OliOS
+it.other = %d tue, %d di OliOS
 
 [music.mine_count]
 note = A note under the rows: how many of the card's own tracks play, ZyperOS's left out

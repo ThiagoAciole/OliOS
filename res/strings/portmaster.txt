@@ -248,14 +248,14 @@ it = L'installazione si è interrotta prima della fine. Riprova.
 
 [portmaster.needs_system]
 note = The problem, said in full: the card's system is older than the one PortMaster runs on (it has no Python). MENU and System Update are as the menu says them
-en = PortMaster needs a newer ZyperOS system. Update it in MENU > System Update, then come back.
-zh-Hans = PortMaster 需要更新版本的 ZyperOS 系统。请在 MENU > 系统更新 中更新后再回来。
-es = PortMaster necesita un ZyperOS más reciente. Actualízalo en MENU > Actualización del sistema y vuelve.
-pt-BR = O PortMaster precisa de um sistema ZyperOS mais recente. Atualize em MENU > Atualização do sistema e volte.
-fr = PortMaster a besoin d'un système ZyperOS plus récent. Mettez-le à jour dans MENU > Mise à jour du système, puis revenez.
-de = PortMaster braucht ein neueres ZyperOS-System. Aktualisiere es unter MENU > Systemupdate und komm dann zurück.
-ja = PortMaster には新しい ZyperOS システムが必要です。MENU > システムアップデート で更新してから、もう一度開いてください。
-it = PortMaster richiede un sistema ZyperOS più recente. Aggiornalo in MENU > Aggiornamento di sistema, poi torna qui.
+en = PortMaster needs a newer OliOS system. Update it in MENU > System Update, then come back.
+zh-Hans = PortMaster 需要更新版本的 OliOS 系统。请在 MENU > 系统更新 中更新后再回来。
+es = PortMaster necesita un OliOS más reciente. Actualízalo en MENU > Actualización del sistema y vuelve.
+pt-BR = O PortMaster precisa de um sistema OliOS mais recente. Atualize em MENU > Atualização do sistema e volte.
+fr = PortMaster a besoin d'un système OliOS plus récent. Mettez-le à jour dans MENU > Mise à jour du système, puis revenez.
+de = PortMaster braucht ein neueres OliOS-System. Aktualisiere es unter MENU > Systemupdate und komm dann zurück.
+ja = PortMaster には新しい OliOS システムが必要です。MENU > システムアップデート で更新してから、もう一度開いてください。
+it = PortMaster richiede un sistema OliOS più recente. Aggiornalo in MENU > Aggiornamento di sistema, poi torna qui.
 
 # Reinstall PortMaster (pm-install.py --reinstall): the same page, opened from
 # the row on PortMaster's details page (X on its entry), or by itself when

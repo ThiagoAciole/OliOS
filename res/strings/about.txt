@@ -4,14 +4,14 @@
 
 [about.heading]
 note = The heading of About's first two pages.
-en = About ZyperOS
-zh-Hans = 关于 ZyperOS
-es = Acerca de ZyperOS
-pt-BR = Sobre o ZyperOS
-fr = À propos de ZyperOS
-de = Über ZyperOS
-ja = ZyperOS について
-it = Informazioni su ZyperOS
+en = About OliOS
+zh-Hans = 关于 OliOS
+es = Acerca de OliOS
+pt-BR = Sobre o OliOS
+fr = À propos de OliOS
+de = Über OliOS
+ja = OliOS について
+it = Informazioni su OliOS
 
 [about.version]
 note = About, page 1: a row label; its value is "1.0.0".
@@ -212,15 +212,15 @@ ja = 名前の由来
 it = Il nome
 
 [about.story]
-note = About, page 3, beside a photo of Zyper: Tarik's words about his dog Zyper, who died, after whom ZyperOS is named. Warm and plain; review: Tarik's own words, pt-BR above all. "zippy" and "hyper" are the two English words in the name: keep them in English and say what they mean. Signed "Tarik".
-en = ZyperOS is named after Zyper, my dog, who passed away. He was quick, light on his feet and full of energy, and that is what this system tries to be.\n\nThe name is also two words in one: zippy and hyper. Games start the moment you press A, and the menus never make you wait.\n\nTarik
-zh-Hans = ZyperOS 以我已经离开的狗狗 Zyper 命名。它敏捷、轻快、精力十足，这正是这个系统想成为的样子。\n\n这个名字也是两个英文单词的合体：zippy（敏捷）和 hyper（活力十足）。按下 A，游戏立刻开始；菜单也从不让你等待。\n\nTarik
-es = ZyperOS lleva el nombre de Zyper, mi perro, que ya no está. Era rápido, ágil y lleno de energía, y eso es lo que este sistema intenta ser.\n\nEl nombre también une dos palabras en inglés: zippy (veloz) y hyper (enérgico). Los juegos empiezan en cuanto pulsas A, y los menús nunca te hacen esperar.\n\nTarik
-pt-BR = O ZyperOS leva o nome do Zyper, meu cachorro, que já se foi. Ele era rápido, leve e cheio de energia, e é isso que este sistema tenta ser.\n\nO nome também junta duas palavras em inglês: zippy (ágil) e hyper (elétrico). Os jogos começam no instante em que você aperta A, e os menus nunca fazem você esperar.\n\nTarik
-fr = ZyperOS porte le nom de Zyper, mon chien, qui nous a quittés. Il était vif, léger et plein d'énergie, et c'est ce que ce système essaie d'être.\n\nLe nom réunit aussi deux mots anglais\u00a0: zippy (rapide) et hyper. Les jeux démarrent dès que vous appuyez sur A, et les menus ne vous font jamais attendre.\n\nTarik
-de = ZyperOS ist nach Zyper benannt, meinem Hund, der nicht mehr bei uns ist. Er war schnell, leichtfüßig und voller Energie, und genau das möchte dieses System sein.\n\nIm Namen stecken außerdem zwei englische Wörter: zippy (flink) und hyper (aufgedreht). Spiele starten, sobald du A drückst, und die Menüs lassen dich nie warten.\n\nTarik
-ja = ZyperOS の名前は、亡くなった私の愛犬 Zyper からとりました。すばしっこくて身軽で、元気いっぱいの子でした。このシステムが目指しているのも、そんな姿です。\n\nこの名前は、zippy（きびきびした）と hyper（元気いっぱい）という 2 つの英単語を合わせたものでもあります。A を押した瞬間にゲームが始まり、メニューで待たされることもありません。\n\nTarik
-it = ZyperOS prende il nome da Zyper, il mio cane, che non c'è più. Era veloce, agile e pieno di energia, ed è proprio ciò che questo sistema cerca di essere.\n\nIl nome unisce anche due parole inglesi: zippy (scattante) e hyper (pieno di energia). I giochi partono appena premi A, e i menu non ti fanno mai aspettare.\n\nTarik
+note = About, page 3: OliOS description and upstream ZyperOS credit (TRADEMARK.md).
+en = OliOS is a fast, clean handheld operating system tuned for the R36H Pro Max and RK3326 consoles.\n\nGames start the moment you press A, and the menus stay light and responsive across dual SD cards, Wi-Fi and PortMaster.\n\nBased on ZyperOS, originally by Tarik Caramanico.
+zh-Hans = OliOS 是专为 R36H Pro Max 与 RK3326 掌机调校的轻量、快速掌机系统。\n\n按下 A 即可立刻开始游戏，支持双卡、Wi-Fi 与 PortMaster，菜单始终流畅迅速。\n\n基于由 Tarik Caramanico 原创的 ZyperOS。
+es = OliOS es un sistema operativo rápido y limpio optimizado para la R36H Pro Max y consolas RK3326.\n\nLos juegos empiezan al pulsar A y los menús se mantienen ágiles con doble tarjeta SD, Wi-Fi y PortMaster.\n\nBasado en ZyperOS, creado originalmente por Tarik Caramanico.
+pt-BR = O OliOS é um sistema rápido e limpo, ajustado para o R36H Pro Max e portáteis RK3326.\n\nOs jogos começam no instante em que você aperta A, com suporte completo a dois cartões SD, Wi-Fi e PortMaster.\n\nBaseado no ZyperOS, criado originalmente por Tarik Caramanico.
+fr = OliOS est un système rapide et épuré, optimisé pour la R36H Pro Max et les consoles RK3326.\n\nLes jeux démarrent dès que vous appuyez sur A, avec double carte SD, Wi-Fi et PortMaster.\n\nBasé sur ZyperOS, créé à l'origine par Tarik Caramanico.
+de = OliOS ist ein schnelles, klares Handheld-System, abgestimmt auf das R36H Pro Max und RK3326-Handhelds.\n\nSpiele starten sofort mit A, mit voller Unterstützung für zwei SD-Karten, WLAN und PortMaster.\n\nBasiert auf ZyperOS, ursprünglich von Tarik Caramanico.
+ja = OliOS は R36H Pro Max や RK3326 携帯ゲーム機向けに最適化された、高速でシンプルなシステムです。\n\nA を押した瞬間にゲームが始まり、デュアル SD、Wi-Fi、PortMaster に対応します。\n\nTarik Caramanico 氏による ZyperOS をベースにしています。
+it = OliOS è un sistema rapido ed essenziale, ottimizzato per R36H Pro Max e console RK3326.\n\nI giochi partono appena premi A, con supporto completo a doppia scheda SD, Wi-Fi e PortMaster.\n\nBasato su ZyperOS, creato originariamente da Tarik Caramanico.
 
 [about.thanks]
 note = The heading of About's last page, which scrolls: the projects ZyperOS is built on, a row each, the name and what of theirs it runs; then the people who help with other handhelds.
@@ -400,55 +400,55 @@ it = Grazie
 
 [about.support_thanks]
 note = About's fifth page, beside the Discord's QR code: Tarik's thank-you, warm and plain, one sentence, no colon.
-en = Thank you for playing, testing and sharing ZyperOS.
-zh-Hans = 谢谢你游玩、测试和分享 ZyperOS。
-es = Gracias por jugar, probar y compartir ZyperOS.
-pt-BR = Obrigado por jogar, testar e compartilhar o ZyperOS.
-fr = Merci de jouer à ZyperOS, de le tester et de le partager.
-de = Danke, dass du ZyperOS spielst, testest und weitererzählst.
-ja = ZyperOS を遊んで、試して、広めてくれてありがとうございます。
-it = Grazie per giocare, provare e condividere ZyperOS.
+en = Thank you for playing, testing and sharing OliOS.
+zh-Hans = 谢谢你游玩、测试和分享 OliOS。
+es = Gracias por jugar, probar y compartir OliOS.
+pt-BR = Obrigado por jogar, testar e compartilhar o OliOS.
+fr = Merci de jouer à OliOS, de le tester et de le partager.
+de = Danke, dass du OliOS spielst, testest und weitererzählst.
+ja = OliOS を遊んで、試して、広めてくれてありがとうございます。
+it = Grazie per giocare, provare e condividere OliOS.
 
 [about.support_discord]
-note = About's fifth page: the name of the Discord's QR code, over its address (discord.gg/Ust8sE22Tm, kept as it is). An invitation, short; Title Case in English.
-en = Join the Discord
-zh-Hans = 加入 Discord
-es = Únete al Discord
-pt-BR = Entre no Discord
-fr = Rejoindre le Discord
-de = Komm in den Discord
-ja = Discord に参加
-it = Unisciti al Discord
+note = About's fifth page: the name of the GitHub repository QR code.
+en = OliOS on GitHub
+zh-Hans = GitHub 上的 OliOS
+es = OliOS en GitHub
+pt-BR = OliOS no GitHub
+fr = OliOS sur GitHub
+de = OliOS auf GitHub
+ja = GitHub の OliOS
+it = OliOS su GitHub
 
 [about.support_tip_heading]
-note = The heading of About's sixth and last page: a tip to help Tarik keep ZyperOS going, beside the tip page's QR code. Title Case in English.
-en = Support ZyperOS
-zh-Hans = 支持 ZyperOS
-es = Apoya ZyperOS
-pt-BR = Apoie o ZyperOS
-fr = Soutenir ZyperOS
-de = ZyperOS unterstützen
-ja = ZyperOS を応援
-it = Sostieni ZyperOS
+note = The heading of About's sixth page: OliOS releases and source code.
+en = OliOS Releases
+zh-Hans = OliOS 发布版本
+es = Versiones de OliOS
+pt-BR = Versões do OliOS
+fr = Versions d'OliOS
+de = OliOS-Releases
+ja = OliOS リリース
+it = Versioni di OliOS
 
 [about.support_tip_note]
-note = About's last page, beside the tip page's QR code (zyperos.com/tip). Tarik's own words, warm and plain, never pushy, no colon: a tip is optional, paid once, and unlocks no features, as the site says.
-en = If you'd like to help me keep it going, a one-time tip is welcome. It's optional and unlocks nothing.
-zh-Hans = 如果你想帮我把它继续做下去，欢迎一次性打赏。完全自愿，也不会解锁任何东西。
-es = Si quieres ayudarme a mantenerlo, una propina única es bienvenida. Es opcional y no desbloquea nada.
-pt-BR = Se quiser me ajudar a manter o projeto, uma contribuição única é bem-vinda. É opcional e não libera nada.
-fr = Si vous voulez m'aider à le faire vivre, un pourboire unique est le bienvenu. Il est facultatif et ne débloque rien.
-de = Wenn du mir helfen willst, dranzubleiben, freue ich mich über ein einmaliges Trinkgeld. Es ist freiwillig und schaltet nichts frei.
-ja = 続けていくのを応援してもらえるなら、1 回きりのチップも大歓迎です。任意で、何も解放されません。
-it = Se vuoi aiutarmi a portarlo avanti, una mancia una tantum è benvenuta. È facoltativa e non sblocca nulla.
+note = About's last page, beside the releases QR code.
+en = Source code, images and build notes for OliOS are published on GitHub. Based on ZyperOS (GPL-3.0).
+zh-Hans = OliOS 的源代码、镜像和构建说明均发布在 GitHub 上。基于 ZyperOS（GPL-3.0）。
+es = El código fuente, las imágenes y las notas de OliOS están disponibles en GitHub. Basado en ZyperOS (GPL-3.0).
+pt-BR = Código-fonte, imagens e documentação do OliOS ficam no GitHub. Baseado no ZyperOS (GPL-3.0).
+fr = Le code source, les images et la documentation d'OliOS sont sur GitHub. Basé sur ZyperOS (GPL-3.0).
+de = Quellcode, Images und Hinweise zu OliOS findest du auf GitHub. Basiert auf ZyperOS (GPL-3.0).
+ja = OliOS のソースコード・イメージ・ドキュメントは GitHub で公開されています。ZyperOS（GPL-3.0）ベース。
+it = Codice sorgente, immagini e note di OliOS sono pubblicati su GitHub. Basato su ZyperOS (GPL-3.0).
 
 [about.support_tip]
-note = About's last page: the name of the tip page's QR code, over its address (zyperos.com/tip, kept as it is). Short; Title Case in English.
-en = Leave a Tip
-zh-Hans = 打赏一下
-es = Deja una propina
-pt-BR = Deixe uma contribuição
-fr = Laisser un pourboire
-de = Trinkgeld geben
-ja = チップを送る
-it = Lascia una mancia
+note = About's last page: the name of the releases QR code.
+en = Latest Releases
+zh-Hans = 最新发布
+es = Últimas versiones
+pt-BR = Últimas versões
+fr = Dernières versions
+de = Aktuelle Releases
+ja = 最新リリース
+it = Ultime versioni

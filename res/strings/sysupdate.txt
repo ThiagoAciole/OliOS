@@ -5,36 +5,36 @@
 
 [sysupdate.no_program]
 note = The File Transfer web page: this card has no update program. ZyperOS Installer is the computer app's name. tight: 160 bytes.
-en = This card has no update program. Use the ZyperOS Installer.
-zh-Hans = 此存储卡没有更新程序。请使用 ZyperOS Installer。
-es = Esta tarjeta no tiene programa de actualización. Usa ZyperOS Installer.
-pt-BR = Este cartão não tem o programa de atualização. Use o ZyperOS Installer.
-fr = Cette carte n'a pas de programme de mise à jour. Utilisez ZyperOS Installer.
-de = Diese Karte hat kein Updateprogramm. Nutze den ZyperOS Installer.
-ja = このカードには更新プログラムがありません。ZyperOS Installer をお使いください。
-it = Questa scheda non ha un programma di aggiornamento. Usa ZyperOS Installer.
+en = This card has no update program. Use the OliOS Installer.
+zh-Hans = 此存储卡没有更新程序。请使用 OliOS Installer。
+es = Esta tarjeta no tiene programa de actualización. Usa OliOS Installer.
+pt-BR = Este cartão não tem o programa de atualização. Use o OliOS Installer.
+fr = Cette carte n'a pas de programme de mise à jour. Utilisez OliOS Installer.
+de = Diese Karte hat kein Updateprogramm. Nutze den OliOS Installer.
+ja = このカードには更新プログラムがありません。OliOS Installer をお使いください。
+it = Questa scheda non ha un programma di aggiornamento. Usa OliOS Installer.
 
 [sysupdate.no_system_update]
 note = The page: the system on this card cannot update itself. "System Update" is the feature's name (the glossary's). tight: 160 bytes.
-en = This system image has no System Update. Use the ZyperOS Installer.
-zh-Hans = 此系统镜像不支持系统更新。请使用 ZyperOS Installer。
-es = Esta imagen del sistema no tiene Actualización del sistema. Usa ZyperOS Installer.
-pt-BR = Esta imagem do sistema não tem Atualização do sistema. Use o ZyperOS Installer.
-fr = Cette image système n'a pas de Mise à jour du système. Utilisez ZyperOS Installer.
-de = Dieses Systemimage hat kein Systemupdate. Nutze den ZyperOS Installer.
-ja = このシステムイメージはシステムアップデートに対応していません。ZyperOS Installer をお使いください。
-it = Questa immagine di sistema non ha Aggiornamento di sistema. Usa ZyperOS Installer.
+en = This system image has no System Update. Use the OliOS Installer.
+zh-Hans = 此系统镜像不支持系统更新。请使用 OliOS Installer。
+es = Esta imagen del sistema no tiene Actualización del sistema. Usa OliOS Installer.
+pt-BR = Esta imagem do sistema não tem Atualização do sistema. Use o OliOS Installer.
+fr = Cette image système n'a pas de Mise à jour du système. Utilisez OliOS Installer.
+de = Dieses Systemimage hat kein Systemupdate. Nutze den OliOS Installer.
+ja = このシステムイメージはシステムアップデートに対応していません。OliOS Installer をお使いください。
+it = Questa immagine di sistema non ha Aggiornamento di sistema. Usa OliOS Installer.
 
 [sysupdate.no_release_key]
 note = The page: the system has no key to check an update's signature with. tight: 160 bytes, accents count two.
-en = This system image has no release key yet, so it cannot check that an update is real. Use the ZyperOS Installer.
-zh-Hans = 此系统镜像还没有发布密钥，无法验证更新的真伪。请使用 ZyperOS Installer。
-es = Esta imagen aún no tiene clave de versión y no puede verificar que una actualización sea real. Usa ZyperOS Installer.
-pt-BR = Esta imagem ainda não tem chave de versão e não pode verificar se uma atualização é real. Use o ZyperOS Installer.
-fr = Cette image n'a pas encore de clé de version et ne peut pas vérifier une mise à jour. Utilisez ZyperOS Installer.
-de = Dieses Systemimage hat noch keinen Release-Schlüssel und kann Updates nicht prüfen. Nutze den ZyperOS Installer.
-ja = まだリリースキーがないため、アップデートを検証できません。ZyperOS Installer をお使いください。
-it = Questa immagine non ha ancora una chiave di rilascio e non può verificare gli aggiornamenti. Usa ZyperOS Installer.
+en = This system image has no release key yet, so it cannot check that an update is real. Use the OliOS Installer.
+zh-Hans = 此系统镜像还没有发布密钥，无法验证更新的真伪。请使用 OliOS Installer。
+es = Esta imagen aún no tiene clave de versión y no puede verificar que una actualización sea real. Usa OliOS Installer.
+pt-BR = Esta imagem ainda não tem chave de versão e não pode verificar se uma atualização é real. Use o OliOS Installer.
+fr = Cette image n'a pas encore de clé de version et ne peut pas vérifier une mise à jour. Utilisez OliOS Installer.
+de = Dieses Systemimage hat noch keinen Release-Schlüssel und kann Updates nicht prüfen. Nutze den OliOS Installer.
+ja = まだリリースキーがないため、アップデートを検証できません。OliOS Installer をお使いください。
+it = Questa immagine non ha ancora una chiave di rilascio e non può verificare gli aggiornamenti. Usa OliOS Installer.
 
 [sysupdate.busy]
 note = The page: an update is running; a file sent now would get in its way.

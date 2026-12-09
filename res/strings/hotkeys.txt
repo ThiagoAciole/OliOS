@@ -139,14 +139,14 @@ it = Ripristina
 
 [hotkeys.reset_every]
 note = The question Reset Hotkeys asks on MENU > System > Hotkeys, or with Applies To on Every Game. Wrapped to the panel.
-en = Put back ZyperOS's hotkeys for every game?
-zh-Hans = 恢复所有游戏的 ZyperOS 默认快捷键？
-es = ¿Volver a los atajos de ZyperOS en todos los juegos?
-pt-BR = Voltar aos atalhos do ZyperOS em todos os jogos?
-fr = Remettre les raccourcis de ZyperOS pour tous les jeux ?
-de = Die Schnelltasten von ZyperOS für alle Spiele zurückholen?
-ja = すべてのゲームのホットキーを ZyperOS の初期設定に戻しますか？
-it = Ripristinare le scorciatoie di ZyperOS per tutti i giochi?
+en = Put back OliOS's hotkeys for every game?
+zh-Hans = 恢复所有游戏的 OliOS 默认快捷键？
+es = ¿Volver a los atajos de OliOS en todos los juegos?
+pt-BR = Voltar aos atalhos do OliOS em todos os jogos?
+fr = Remettre les raccourcis de OliOS pour tous les jeux ?
+de = Die Schnelltasten von OliOS für alle Spiele zurückholen?
+ja = すべてのゲームのホットキーを OliOS の初期設定に戻しますか？
+it = Ripristinare le scorciatoie di OliOS per tutti i giochi?
 
 [hotkeys.reset_system]
 note = The question Reset Hotkeys asks with Applies To on a system: %s is the system's name (PlayStation). Its games go back to the hotkeys of every game. Wrapped to the panel.

@@ -578,14 +578,14 @@ it = Aggiornamento di sistema
 
 [sysmenu.about]
 note = A MENU row
-en = About ZyperOS
-zh-Hans = 关于 ZyperOS
-es = Acerca de ZyperOS
-pt-BR = Sobre o ZyperOS
-fr = À propos de ZyperOS
-de = Über ZyperOS
-ja = ZyperOS について
-it = Informazioni su ZyperOS
+en = About OliOS
+zh-Hans = 关于 OliOS
+es = Acerca de OliOS
+pt-BR = Sobre o OliOS
+fr = À propos de OliOS
+de = Über OliOS
+ja = OliOS について
+it = Informazioni su OliOS
 
 # ---- MENU's tabs (DESIGN.md 11.3): the tab row, L1 and R1 going round them
 
